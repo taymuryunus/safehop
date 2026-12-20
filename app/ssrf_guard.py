@@ -1,6 +1,6 @@
 import ipaddress
 import socket
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 
 def _is_private_or_reserved(ip_str: str) -> bool:
@@ -16,8 +16,14 @@ def _is_private_or_reserved(ip_str: str) -> bool:
 
 
 def inspect_target_host(raw_url: str) -> tuple[bool, str | None]:
-    parsed = urlparse(raw_url)
-    host = (parsed.hostname or "").strip().lower()
+    candidate = (raw_url or "").strip()
+    if not candidate:
+        return False, "MISSING_HOST"
+    if "://" not in candidate:
+        candidate = "http://" + candidate
+
+    split = urlsplit(candidate)
+    host = (split.hostname or "").strip().lower().rstrip(".")
     if not host:
         return False, "MISSING_HOST"
 
@@ -36,7 +42,10 @@ def inspect_target_host(raw_url: str) -> tuple[bool, str | None]:
         return True, None
 
     for info in infos:
-        ip_str = info[4][0].split("%")[0]
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        ip_str = str(sockaddr[0]).split("%")[0]
         try:
             if _is_private_or_reserved(ip_str):
                 return False, "SSRF_RESOLVED_PRIVATE_IP"
