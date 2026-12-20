@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SafeHop — Bağlantı & QR Güvenlik Paneli</title>
+  <title>SafeHop — Bağlantı & QR Tehdit Analiz Paneli</title>
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body>
   <div class="wrap">
-    <header>
+    <header class="topbar">
       <div class="brand">
         <div class="brand-mark">SH</div>
         <div>
           <h1>Safe<span>Hop</span></h1>
-          <p class="sub">URL anatomisi, SVG risk göstergesi ve yönlendirme zinciri analizi</p>
+          <p class="sub">Yönlendirme zinciri, URL anatomisi ve QR risk istihbaratı</p>
         </div>
       </div>
       <div class="status-pill">
@@ -22,28 +22,53 @@
       </div>
     </header>
 
+    <section class="kpi-grid" aria-label="Özet metrikler">
+      <div class="kpi"><div class="label">Toplam Tarama</div><div class="val" id="kpiTotal">0</div></div>
+      <div class="kpi"><div class="label">Yüksek Risk</div><div class="val" id="kpiHigh" style="color:#f87171;">0</div></div>
+      <div class="kpi"><div class="label">Ortalama Puan</div><div class="val" id="kpiAvg" style="color:#38bdf8;">0</div></div>
+      <div class="kpi"><div class="label">Kısayollar</div><div class="val" style="font-size:1rem;padding-top:6px;">/ · Enter</div></div>
+    </section>
+
     <div class="tabs">
       <button class="tab-btn active" data-tab="urlTab">URL Analizi</button>
+      <button class="tab-btn" data-tab="bulkTab">Toplu Kontrol</button>
       <button class="tab-btn" data-tab="qrTab">QR Kod</button>
       <button class="tab-btn" data-tab="historyTab">Geçmiş (<span id="histCount">0</span>)</button>
       <button class="tab-btn" data-tab="settingsTab">API Ayarları</button>
     </div>
 
     <section id="urlTab" class="card">
-      <label for="urlInput">Bağlantı (kısayol: <code>/</code> odak, <code>Enter</code> tara)</label>
+      <label for="urlInput">Hedef Bağlantı</label>
       <input id="urlInput" type="url" placeholder="https://example.com" value="https://bit.ly/demo-login" />
       <div class="row">
         <button id="analyzeBtn" class="primary" type="button">Analiz Et</button>
-        <button class="secondary" type="button" data-sample="https://example.com">Temiz</button>
+        <button class="secondary" type="button" data-sample="https://example.com">Temiz Örnek</button>
         <button class="secondary" type="button" data-sample="https://bit.ly/turkiye-giris">Kısaltılmış</button>
         <button class="secondary" type="button" data-sample="http://xn--e-devlt-6qb.tk/login@192.0.2.1/verify">Yüksek Risk</button>
+      </div>
+    </section>
+
+    <section id="bulkTab" class="card hidden">
+      <label for="bulkInput">Satır Başına Bir Bağlantı (En fazla 25 URL)</label>
+      <textarea id="bulkInput" placeholder="https://example.com&#10;https://bit.ly/test&#10;http://192.0.2.10/login"></textarea>
+      <div class="row">
+        <button id="bulkAnalyzeBtn" class="primary" type="button">Toplu Tara</button>
+        <button id="bulkSampleBtn" class="secondary" type="button">Örnek Liste Doldur</button>
+      </div>
+      <div class="table-wrap hidden" id="bulkTableWrap">
+        <table>
+          <thead>
+            <tr><th>URL</th><th>Puan</th><th>Seviye</th><th>Öne Çıkan Sinyal</th></tr>
+          </thead>
+          <tbody id="bulkTableBody"></tbody>
+        </table>
       </div>
     </section>
 
     <section id="qrTab" class="card hidden">
       <div class="dropzone" id="dropzone">
         <input id="qrFileInput" type="file" accept="image/*" />
-        <p style="margin:0 0 6px; font-weight:600;">QR görseli seçin</p>
+        <p style="margin:0 0 6px; font-weight:700; font-size:1.02rem;">QR görselini seçin veya bırakın</p>
         <p class="muted" style="margin:0;">Canlı API bağlıysa <code>/scan/qr</code>, değilse tarayıcı okuyucusu kullanılır.</p>
       </div>
       <div id="qrFeedback" class="muted" style="margin-top:12px;"></div>
@@ -70,26 +95,26 @@
       <div class="verdict-grid">
         <div class="gauge-box">
           <svg class="gauge-svg" viewBox="0 0 180 100" aria-hidden="true">
-            <path d="M 15 90 A 75 75 0 0 1 165 90" fill="none" stroke="#1d2a48" stroke-width="14" stroke-linecap="round" />
+            <path d="M 15 90 A 75 75 0 0 1 165 90" fill="none" stroke="#1e2d4d" stroke-width="14" stroke-linecap="round" />
             <path id="gaugeArc" d="M 15 90 A 75 75 0 0 1 165 90" fill="none" stroke="#22c55e" stroke-width="14" stroke-linecap="round" stroke-dasharray="220" stroke-dashoffset="220" />
           </svg>
           <div class="gauge-val" id="gaugeVal">0</div>
-          <div class="muted">/ 100</div>
+          <div class="muted">/ 100 Risk Puanı</div>
         </div>
         <div>
           <span id="riskBadge" class="badge low">Düşük Risk</span>
-          <div class="mono" id="resultUrl" style="margin-top:8px;"></div>
+          <div class="mono" id="resultUrl" style="margin-top:9px;"></div>
           <div class="muted" id="resultMode" style="margin-top:2px;"></div>
           <div class="anatomy" id="anatomyBox"></div>
           <div class="summary-box" id="summaryBox"></div>
         </div>
       </div>
 
-      <h3 style="margin:20px 0 10px; font-size:1rem;">Risk Sinyalleri</h3>
+      <h3 style="margin:22px 0 10px; font-size:1rem;">Risk Sinyalleri</h3>
       <div id="signalsList"></div>
 
       <div id="hopsSection" class="hidden">
-        <h3 style="margin:20px 0 10px; font-size:1rem;">Yönlendirme Zinciri</h3>
+        <h3 style="margin:22px 0 10px; font-size:1rem;">Yönlendirme Zinciri</h3>
         <div id="hopsList"></div>
       </div>
 

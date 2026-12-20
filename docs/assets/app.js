@@ -11,7 +11,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
-    ["urlTab","qrTab","historyTab","settingsTab"].forEach(id => {
+    ["urlTab","bulkTab","qrTab","historyTab","settingsTab"].forEach(id => {
       document.getElementById(id).classList.toggle("hidden", id !== btn.dataset.tab);
     });
   });
@@ -144,7 +144,7 @@ function renderReport(report, mode, reqId = "") {
   } else {
     sigEl.innerHTML = report.signals.map(s => `
       <div class="signal-item">
-        <div><strong>${s.label}</strong><div class="muted">${s.detail}</div></div>
+        <div><strong>${s.label}</strong><div class="muted">${s.detail}</div><div class="signal-bar"><i style="width:${Math.min(100, s.points * 3)}%"></i></div></div>
         <span class="signal-pts ${s.points >= 25 ? "high" : ""}">+${s.points}</span>
       </div>
     `).join("");
@@ -269,4 +269,48 @@ document.getElementById("downloadJsonBtn").addEventListener("click", () => {
   a.href = URL.createObjectURL(blob);
   a.download = "safehop-report.json";
   a.click();
+});
+
+function updateKpis() {
+  const list = loadHistory();
+  document.getElementById("kpiTotal").textContent = String(list.length);
+  const highCount = list.filter(x => x.level === "high").length;
+  document.getElementById("kpiHigh").textContent = String(highCount);
+  const avg = list.length ? Math.round(list.reduce((a, b) => a + (Number(b.score) || 0), 0) / list.length) : 0;
+  document.getElementById("kpiAvg").textContent = String(avg);
+}
+
+const origRenderHistory = renderHistory;
+renderHistory = function() {
+  origRenderHistory();
+  updateKpis();
+};
+updateKpis();
+
+document.getElementById("bulkSampleBtn").addEventListener("click", () => {
+  document.getElementById("bulkInput").value = [
+    "https://example.com",
+    "https://bit.ly/turkiye-giris",
+    "http://xn--e-devlt-6qb.tk/login@192.0.2.1/verify",
+    "https://docs.github.com/pages"
+  ].join("\n");
+});
+
+document.getElementById("bulkAnalyzeBtn").addEventListener("click", () => {
+  const lines = document.getElementById("bulkInput").value
+    .split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 25);
+  if (!lines.length) return;
+  const rows = lines.map(url => {
+    const r = heuristicScan(url);
+    const top = r.signals && r.signals[0] ? r.signals[0].label : "Temiz";
+    saveHistory(r.input_url, r.risk_score, r.risk_level);
+    return `<tr>
+      <td class="mono">${url}</td>
+      <td><strong>${r.risk_score}</strong></td>
+      <td><span class="badge ${r.risk_level}">${r.risk_level}</span></td>
+      <td>${top}</td>
+    </tr>`;
+  });
+  document.getElementById("bulkTableBody").innerHTML = rows.join("");
+  document.getElementById("bulkTableWrap").classList.remove("hidden");
 });
