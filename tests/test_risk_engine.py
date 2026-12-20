@@ -43,7 +43,7 @@ class RiskEngineTests(unittest.TestCase):
         self.assertEqual(level, RiskLevel.HIGH)
 
     def test_punycode_and_at_symbol_detected(self) -> None:
-        url = "https://xn--exmple-cua.com/login@evil.example"
+        url = "https://user:pass@xn--exmple-cua.com/login"
         hops = [HopRecord(step=1, url=url, status_code=200)]
         score, level, signals = evaluate_risk(
             input_url=url,
@@ -62,6 +62,30 @@ class RiskEngineTests(unittest.TestCase):
         with self.assertRaises(QRDecodeError):
             extract_url_from_qr_bytes(b"not-an-image")
 
+
+
+    def test_at_symbol_in_path_does_not_raise_risk(self) -> None:
+        url = "https://example.com/contact@support"
+        score, level, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("AT_SYMBOL_URL", {s.code for s in signals})
+
+    def test_dns_resolution_failure_does_not_raise_threat_score(self) -> None:
+        url = "https://example.com"
+        score, level, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[],
+            blocked_reason="SSRF koruması isteği engelledi: DNS_RESOLUTION_FAILED",
+        )
+        self.assertEqual(score, 0)
+        self.assertEqual(level, RiskLevel.LOW)
+        self.assertNotIn("SSRF_BLOCKED", {s.code for s in signals})
+        self.assertNotIn("RESOLUTION_ERROR", {s.code for s in signals})
 
 if __name__ == "__main__":
     unittest.main()

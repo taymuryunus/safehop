@@ -1,5 +1,4 @@
 import ipaddress
-import re
 from urllib.parse import urlparse
 
 from app.schemas import HopRecord, RiskLevel, RiskSignal
@@ -35,7 +34,6 @@ def evaluate_risk(
     blocked_reason: str | None,
 ) -> tuple[int, RiskLevel, list[RiskSignal]]:
     signals: list[RiskSignal] = []
-    score = 0
 
     parsed_input = urlparse(input_url)
     target_url = final_url or input_url
@@ -131,26 +129,13 @@ def evaluate_risk(
         )
 
     # 7. URL içinde @ veya aşırı uzun sorgu
-    if "@" in target_url or re.search(r"https?://[^/]+@", target_url):
+    if parsed_target.username is not None or parsed_target.password is not None:
         signals.append(
             RiskSignal(
                 code="AT_SYMBOL_URL",
                 label="URL içinde @ işareti",
                 points=30,
                 detail="Kullanıcı bilgisi gizleme/yanıltma deseni tespit edildi.",
-            )
-        )
-
-    # 8. Bağlantı/döngü hatası
-    if blocked_reason:
-        score += 45
-        signals.append(RiskSignal(code="SSRF_BLOCKED", label="Özel Ağ / SSRF Engeli", points=45, detail=f"Hedef engellendi: {blocked_reason}"))
-        signals.append(
-            RiskSignal(
-                code="RESOLUTION_ERROR",
-                label="Çözümleme uyarısı",
-                points=20,
-                detail=blocked_reason,
             )
         )
 
