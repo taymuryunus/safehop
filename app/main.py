@@ -1,6 +1,8 @@
 from urllib.parse import urlparse
 
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -57,6 +59,9 @@ async def scan_qr(request: Request) -> JSONResponse:
         return JSONResponse({"detail": "'file' alanı zorunludur."}, status_code=400)
 
     raw_bytes = await upload.read()
+    if len(raw_bytes) > settings.max_qr_file_bytes:
+        return JSONResponse({"detail": "QR dosyası boyut sınırını aşıyor."}, status_code=413)
+
     try:
         extracted_url = extract_url_from_qr_bytes(raw_bytes)
     except QRDecodeError as exc:
@@ -83,8 +88,22 @@ async def scan_qr(request: Request) -> JSONResponse:
     return JSONResponse(response.to_dict())
 
 
+middleware = [
+    Middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "https://taymuryunus.github.io",
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+        ],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["*"],
+    )
+]
+
 app = Starlette(
     debug=(settings.app_env == "development"),
+    middleware=middleware,
     routes=[
         Route("/health", health_check, methods=["GET"]),
         Route("/scan/url", scan_url, methods=["POST"]),
