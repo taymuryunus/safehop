@@ -87,7 +87,7 @@ class PinnedIPBackend(httpcore.AsyncNetworkBackend):
                         local_address=local_address,
                         socket_options=socket_options,
                     )
-                except Exception as exc:
+                except (httpcore.NetworkError, httpcore.ConnectTimeout) as exc:
                     last_error = exc
 
             if last_error:
