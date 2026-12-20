@@ -5,7 +5,6 @@ from urllib.parse import urlparse
 
 def _is_private_or_reserved(ip_str: str) -> bool:
     addr = ipaddress.ip_address(ip_str)
-
     return (
         not addr.is_global
         or addr.is_private
@@ -19,25 +18,34 @@ def _is_private_or_reserved(ip_str: str) -> bool:
 
 def inspect_target_host(raw_url: str) -> tuple[bool, str | None]:
     candidate = (raw_url or "").strip()
-
     if not candidate:
         return False, "MISSING_HOST"
 
     if "://" not in candidate:
         candidate = "http://" + candidate
 
-    parsed = urlparse(candidate)
+    try:
+        parsed = urlparse(candidate)
+        host = (parsed.hostname or "").strip().lower().rstrip(".")
+    except ValueError:
+        return False, "INVALID_HOST"
+
+    try:
+        port = parsed.port
+    except ValueError:
+        return False, "INVALID_PORT"
 
     if parsed.scheme.lower() not in {"http", "https"}:
         return False, "INVALID_SCHEME"
-
-    host = (parsed.hostname or "").strip().lower().rstrip(".")
 
     if not host:
         return False, "MISSING_HOST"
 
     if parsed.username is not None or parsed.password is not None:
         return False, "URL_CREDENTIALS_NOT_ALLOWED"
+
+    if port is not None and not (1 <= port <= 65535):
+        return False, "INVALID_PORT"
 
     if (
         host in {"localhost", "localhost.localdomain"}
@@ -56,7 +64,9 @@ def inspect_target_host(raw_url: str) -> tuple[bool, str | None]:
     try:
         infos = socket.getaddrinfo(
             host,
-            parsed.port or (443 if parsed.scheme.lower() == "https" else 80),
+            port if port is not None else (
+                443 if parsed.scheme.lower() == "https" else 80
+            ),
             type=socket.SOCK_STREAM,
         )
     except (socket.gaierror, OSError):
@@ -67,7 +77,6 @@ def inspect_target_host(raw_url: str) -> tuple[bool, str | None]:
 
     for info in infos:
         sockaddr = info[4] if len(info) > 4 else None
-
         if not sockaddr:
             return False, "DNS_INVALID_ADDRESS"
 

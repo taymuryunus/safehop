@@ -55,7 +55,7 @@ class SSRFGuardTests(unittest.TestCase):
                 resolve_redirect_chain("http://127.0.0.1/admin")
             )
 
-        client_mock.return_value.__aenter__.return_value.get.assert_not_called()
+        client_mock.return_value.__aenter__.return_value.stream.assert_not_called()
         self.assertFalse(hops)
         self.assertIn("SSRF", reason)
 
@@ -65,6 +65,12 @@ class SSRFGuardTests(unittest.TestCase):
         class FakeResponse:
             status_code = 302
             headers = {"location": "http://127.0.0.1/admin"}
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return None
 
         class FakeClient:
             def __init__(self, *args, **kwargs):
@@ -76,8 +82,8 @@ class SSRFGuardTests(unittest.TestCase):
             async def __aexit__(self, *args):
                 return None
 
-            async def get(self, url):
-                self.calls.append(url)
+            def stream(self, method, url):
+                self.calls.append((method, url))
                 return FakeResponse()
 
         fake_client = FakeClient()
@@ -112,7 +118,7 @@ class SSRFGuardTests(unittest.TestCase):
                 resolve_redirect_chain("https://unresolvable.example")
             )
 
-        client_mock.return_value.__aenter__.return_value.get.assert_not_called()
+        client_mock.return_value.__aenter__.return_value.stream.assert_not_called()
         self.assertFalse(hops)
         self.assertIn("DNS_RESOLUTION_FAILED", reason)
 

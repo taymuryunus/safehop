@@ -54,7 +54,9 @@ async def resolve_redirect_chain(
                 )
 
             try:
-                response = await client.get(current_url)
+                async with client.stream("GET", current_url) as response:
+                    status_code = response.status_code
+                    location = response.headers.get("location")
 
             except httpx.TimeoutException:
                 return current_url, hops, "İstek zaman aşımına uğradı."
@@ -66,18 +68,16 @@ async def resolve_redirect_chain(
                     f"HTTP bağlantı hatası: {exc.__class__.__name__}",
                 )
 
-            location = response.headers.get("location")
-
             hops.append(
                 HopRecord(
                     step=step,
                     url=current_url,
-                    status_code=response.status_code,
+                    status_code=status_code,
                     location=location,
                 )
             )
 
-            if response.status_code in (301, 302, 303, 307, 308) and location:
+            if status_code in (301, 302, 303, 307, 308) and location:
                 current_url = urljoin(current_url, location)
                 continue
 
