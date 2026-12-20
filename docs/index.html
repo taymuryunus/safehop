@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SafeHop — Bağlantı & QR Tehdit Analiz Paneli</title>
-  <link rel="stylesheet" href="assets/styles.css?v=4" />
+  <link rel="stylesheet" href="assets/styles.css?v=6" />
 </head>
 <body>
   <div class="wrap">
@@ -13,7 +13,7 @@
         <div class="brand-mark">SH</div>
         <div>
           <h1>Safe<span>Hop</span></h1>
-          <p class="sub">Yönlendirme zinciri, URL anatomisi ve QR risk istihbaratı</p>
+          <p class="sub">Yönlendirme zinciri, URL anatomisi, canlı kamera QR ve risk istihbaratı</p>
         </div>
       </div>
       <div class="status-pill">
@@ -72,6 +72,23 @@
         <p class="muted" style="margin:0;">Canlı API bağlıysa <code>/scan/qr</code>, değilse tarayıcı okuyucusu kullanılır.</p>
       </div>
       <div id="qrFeedback" class="muted" style="margin-top:12px;"></div>
+
+      <div class="camera-wrap">
+        <div class="row" style="margin-top:0; justify-content:space-between;">
+          <div>
+            <strong>Canlı Kamera Tarayıcı</strong>
+            <div class="muted">Arka kamerayı açıp QR kodu çerçeveye hizalayın.</div>
+          </div>
+          <div class="row" style="margin-top:0;">
+            <button id="startCamBtn" class="primary" type="button">Kamerayı Aç</button>
+            <button id="stopCamBtn" class="danger hidden" type="button">Kapat</button>
+          </div>
+        </div>
+        <div id="cameraStage" class="camera-stage hidden" style="margin-top:12px;">
+          <video id="qrVideo" playsinline muted autoplay></video>
+          <div class="camera-reticle" aria-hidden="true"></div>
+        </div>
+      </div>
     </section>
 
     <section id="historyTab" class="card hidden">
@@ -124,6 +141,6 @@
       </div>
     </section>
   </div>
-  <script src="assets/app.js?v=4"></script>
+  <script src="assets/app.js?v=6"></script>
 </body>
 </html>

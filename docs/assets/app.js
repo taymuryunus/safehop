@@ -5,8 +5,32 @@ const HISTORY_KEY = "safehop_history_v3";
 const API_KEY = "safehop_api_base";
 
 let lastReport = null;
+let qrStream = null;
+let qrScanTimer = null;
+let lastScannedPayload = "";
+let lastScannedAt = 0;
+
+function stopQrCamera() {
+  if (qrScanTimer) {
+    clearInterval(qrScanTimer);
+    qrScanTimer = null;
+  }
+  if (qrStream) {
+    qrStream.getTracks().forEach(t => t.stop());
+    qrStream = null;
+  }
+  const video = document.getElementById("qrVideo");
+  if (video) video.srcObject = null;
+  const stage = document.getElementById("cameraStage");
+  if (stage) stage.classList.add("hidden");
+  const startBtn = document.getElementById("startCamBtn");
+  const stopBtn = document.getElementById("stopCamBtn");
+  if (startBtn) startBtn.classList.remove("hidden");
+  if (stopBtn) stopBtn.classList.add("hidden");
+}
 
 function setActiveTab(tabId) {
+  if (tabId !== "qrTab") stopQrCamera();
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
   ["urlTab","bulkTab","qrTab","historyTab","settingsTab"].forEach(id => {
     const el = document.getElementById(id);
@@ -245,7 +269,6 @@ document.getElementById("urlInput").addEventListener("keydown", e => {
   if (e.key === "Enter") analyzeUrl(document.getElementById("urlInput").value);
 });
 
-// Bulk Scan
 document.getElementById("bulkSampleBtn").addEventListener("click", () => {
   document.getElementById("bulkInput").value = [
     "https://example.com",
@@ -274,7 +297,6 @@ document.getElementById("bulkAnalyzeBtn").addEventListener("click", () => {
   document.getElementById("bulkTableWrap").classList.remove("hidden");
 });
 
-// QR
 const dropzone = document.getElementById("dropzone");
 const qrFileInput = document.getElementById("qrFileInput");
 dropzone.addEventListener("click", () => qrFileInput.click());
@@ -310,6 +332,73 @@ qrFileInput.addEventListener("change", async () => {
   }
   fb.textContent = "QR okunamadı; canlı API bağlamayı deneyin.";
 });
+
+async function handleDecodedQr(rawValue) {
+  const value = (rawValue || "").trim();
+  if (!value) return;
+  const now = Date.now();
+  if (value === lastScannedPayload && now - lastScannedAt < 3500) return;
+  lastScannedPayload = value;
+  lastScannedAt = now;
+
+  const fb = document.getElementById("qrFeedback");
+  fb.textContent = `Kamera QR okudu: ${value}`;
+  stopQrCamera();
+
+  if (/^https?:\/\//i.test(value)) {
+    document.getElementById("urlInput").value = value;
+    await analyzeUrl(value);
+  } else {
+    renderReport(heuristicScan(value), "Kamera QR + Yerel Heuristik");
+  }
+}
+
+document.getElementById("startCamBtn").addEventListener("click", async () => {
+  const fb = document.getElementById("qrFeedback");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    fb.textContent = "Bu tarayıcı kamera API'sini desteklemiyor.";
+    return;
+  }
+  if (!("BarcodeDetector" in window)) {
+    fb.textContent = "Bu tarayıcıda BarcodeDetector yok; QR görseli yükleyin veya canlı API kullanın.";
+    return;
+  }
+
+  try {
+    stopQrCamera();
+    qrStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false
+    });
+    const video = document.getElementById("qrVideo");
+    video.srcObject = qrStream;
+    await video.play();
+
+    document.getElementById("cameraStage").classList.remove("hidden");
+    document.getElementById("startCamBtn").classList.add("hidden");
+    document.getElementById("stopCamBtn").classList.remove("hidden");
+    fb.textContent = "Kamera aktif — QR kodu çerçeveye getirin.";
+
+    const detector = new BarcodeDetector({ formats: ["qr_code"] });
+    qrScanTimer = setInterval(async () => {
+      if (!qrStream || video.readyState < 2) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes && codes.length && codes[0].rawValue) {
+          await handleDecodedQr(codes[0].rawValue);
+        }
+      } catch {
+        // Kare okunamazsa bir sonraki tikte dene
+      }
+    }, 350);
+  } catch (err) {
+    fb.textContent = `Kamera açılamadı (${err.message || "izin reddedildi"}).`;
+    stopQrCamera();
+  }
+});
+
+document.getElementById("stopCamBtn").addEventListener("click", stopQrCamera);
+window.addEventListener("pagehide", stopQrCamera);
 
 document.getElementById("copySummaryBtn").addEventListener("click", async () => {
   if (!lastReport) return;

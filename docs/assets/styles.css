@@ -1,7 +1,7 @@
 :root {
   --bg: #050811;
-  --panel: rgba(13, 20, 38, 0.86);
-  --panel-2: rgba(21, 32, 60, 0.92);
+  --panel: rgba(13, 20, 38, 0.88);
+  --panel-2: rgba(21, 32, 60, 0.94);
   --text: #eef3ff;
   --muted: #93a6ce;
   --accent: #38bdf8;
@@ -175,6 +175,25 @@ button.danger {
 }
 .dropzone:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.06); }
 .dropzone input { display: none; }
+
+.camera-wrap {
+  margin-top: 16px; padding: 14px; border-radius: 16px;
+  background: rgba(5, 9, 20, 0.88); border: 1px solid var(--border);
+}
+.camera-stage {
+  position: relative; width: 100%; max-width: 480px; margin: 0 auto;
+  border-radius: 14px; overflow: hidden; background: #02050c;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.camera-stage video {
+  width: 100%; display: block; max-height: 360px; object-fit: cover;
+}
+.camera-reticle {
+  position: absolute; inset: 18%; border-radius: 14px;
+  border: 2px solid rgba(56, 189, 248, 0.85);
+  box-shadow: 0 0 0 999px rgba(2, 6, 16, 0.38);
+  pointer-events: none;
+}
 
 .table-wrap { overflow-x: auto; margin-top: 14px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
