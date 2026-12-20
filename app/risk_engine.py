@@ -143,6 +143,8 @@ def evaluate_risk(
 
     # 8. Bağlantı/döngü hatası
     if blocked_reason:
+        score += 45
+        signals.append(RiskSignal(code="SSRF_BLOCKED", label="Özel Ağ / SSRF Engeli", points=45, detail=f"Hedef engellendi: {blocked_reason}"))
         signals.append(
             RiskSignal(
                 code="RESOLUTION_ERROR",
