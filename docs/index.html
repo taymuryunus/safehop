@@ -3,165 +3,462 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SafeHop — QR & Bağlantı Risk Analizi</title>
+  <title>SafeHop — QR & Bağlantı Güvenlik Analiz Paneli</title>
   <style>
     :root {
-      --bg: #0b1020;
-      --card: #121a30;
-      --text: #e6ecf8;
-      --muted: #9fb0d0;
+      --bg: #070b14;
+      --surface: #0f1629;
+      --surface-2: #162038;
+      --text: #e8eefc;
+      --muted: #8ea0c6;
       --accent: #38bdf8;
+      --accent-dim: rgba(56, 189, 248, 0.14);
       --low: #22c55e;
       --med: #f59e0b;
       --high: #ef4444;
-      --border: #243152;
+      --border: #223052;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top right, #111f3d, var(--bg) 55%);
       color: var(--text);
+      min-height: 100vh;
       line-height: 1.5;
     }
-    .wrap { max-width: 820px; margin: 0 auto; padding: 32px 18px 64px; }
-    h1 { margin: 0 0 6px; font-size: 1.8rem; }
-    .sub { color: var(--muted); margin: 0 0 24px; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 28px 18px 64px; }
+    header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 16px; flex-wrap: wrap; margin-bottom: 22px;
+    }
+    h1 { margin: 0; font-size: 1.9rem; letter-spacing: -0.02em; }
+    h1 span { color: var(--accent); }
+    .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.95rem; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px; font-size: 0.82rem;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--med); }
+    .dot.online { background: var(--low); }
+    .tabs {
+      display: flex; gap: 8px; margin-bottom: 18px;
+      border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent-dim); color: var(--accent); border-color: rgba(56,189,248,.35);
+    }
     .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
-      margin-bottom: 18px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; margin-bottom: 18px;
     }
-    label { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.86rem; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
     input[type="url"], input[type="text"] {
-      width: 100%;
-      padding: 12px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #0b1122;
-      color: var(--text);
-      font-size: 1rem;
+      width: 100%; padding: 12px 14px; border-radius: 10px;
+      border: 1px solid var(--border); background: #090e1c;
+      color: var(--text); font-size: 0.96rem;
     }
-    .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-    button {
-      padding: 11px 18px;
-      border-radius: 10px;
-      border: 0;
-      font-weight: 600;
-      cursor: pointer;
-      background: var(--accent);
-      color: #061220;
+    input:focus { outline: none; border-color: var(--accent); }
+    .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+    button.primary {
+      padding: 11px 20px; border-radius: 10px; border: 0; font-weight: 700;
+      cursor: pointer; background: var(--accent); color: #051322;
     }
     button.secondary {
-      background: transparent;
-      color: var(--text);
+      padding: 9px 14px; border-radius: 10px; background: var(--surface-2);
+      color: var(--text); border: 1px solid var(--border); font-weight: 600; cursor: pointer; font-size: 0.86rem;
+    }
+    button.danger {
+      padding: 7px 12px; border-radius: 8px; background: rgba(239,68,68,.12);
+      color: var(--high); border: 1px solid rgba(239,68,68,.3); cursor: pointer; font-size: 0.82rem;
+    }
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 14px; padding: 28px 18px;
+      text-align: center; background: #090e1c; cursor: pointer; transition: border-color .2s;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--accent); }
+    .dropzone input { display: none; }
+    .score-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    .score-num { font-size: 2.1rem; font-weight: 800; line-height: 1; }
+    .bar-bg {
+      height: 10px; background: #090e1c; border-radius: 999px; overflow: hidden; margin: 14px 0 18px;
       border: 1px solid var(--border);
     }
+    .bar-fill { height: 100%; width: 0%; transition: width .35s ease; }
     .badge {
-      display: inline-block;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 700;
-      text-transform: uppercase;
+      display: inline-block; padding: 5px 12px; border-radius: 999px;
+      font-size: 0.82rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
     }
-    .low { background: rgba(34,197,94,.18); color: var(--low); }
-    .medium { background: rgba(245,158,11,.18); color: var(--med); }
-    .high { background: rgba(239,68,68,.18); color: var(--high); }
-    ul { padding-left: 18px; margin: 10px 0 0; }
-    li { margin-bottom: 6px; }
-    .note { font-size: 0.85rem; color: var(--muted); margin-top: 12px; }
+    .low { background: rgba(34,197,94,.16); color: var(--low); }
+    .medium { background: rgba(245,158,11,.16); color: var(--med); }
+    .high { background: rgba(239,68,68,.16); color: var(--high); }
+    .signal-item {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+      padding: 10px 12px; background: #090e1c; border: 1px solid var(--border);
+      border-radius: 10px; margin-bottom: 8px;
+    }
+    .signal-pts { font-weight: 700; color: var(--med); white-space: nowrap; }
+    .signal-pts.high { color: var(--high); background: none; padding: 0; }
+    .hop-step {
+      display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+      background: #090e1c; border-left: 3px solid var(--accent);
+      border-radius: 6px; margin-bottom: 8px; font-size: 0.9rem; word-break: break-all;
+    }
+    .history-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem;
+    }
+    .history-item:last-child { border-bottom: 0; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; word-break: break-all; }
+    .hidden { display: none !important; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 14px; }
+    .meta-box { background: #090e1c; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .meta-box .k { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .meta-box .v { font-weight: 600; font-size: 0.92rem; margin-top: 2px; word-break: break-all; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>SafeHop</h1>
-    <p class="sub">QR ve bağlantılar için statik ön-analiz arayüzü (opsiyonel canlı ASGI API bağlantısıyla)</p>
+    <header>
+      <div>
+        <h1>Safe<span>Hop</span></h1>
+        <p class="sub">QR ve bağlantılar için kapsamlı risk analizi, yönlendirme takibi ve ön-inceleme paneli</p>
+      </div>
+      <div class="status-pill" id="apiStatus">
+        <span class="dot" id="apiDot"></span>
+        <span id="apiText">Tarayıcı İçi Heuristik Mod</span>
+      </div>
+    </header>
 
-    <div class="card">
-      <label for="urlInput">Analiz edilecek URL</label>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="urlTab">URL Analizi</button>
+      <button class="tab-btn" data-tab="qrTab">QR Kod Analizi</button>
+      <button class="tab-btn" data-tab="historyTab">Geçmiş (<span id="histCount">0</span>)</button>
+      <button class="tab-btn" data-tab="settingsTab">API Ayarları</button>
+    </div>
+
+    <!-- URL TAB -->
+    <section id="urlTab" class="card">
+      <label for="urlInput">İncelenecek Bağlantı (URL)</label>
       <input id="urlInput" type="url" placeholder="https://example.com" value="https://bit.ly/demo-login" />
-
       <div class="row">
-        <button id="analyzeBtn" type="button">Analiz Et</button>
-        <button id="sampleSafe" class="secondary" type="button">Temiz Örnek</button>
-        <button id="sampleRisky" class="secondary" type="button">Şüpheli Örnek</button>
+        <button id="analyzeBtn" class="primary" type="button">Analiz Et</button>
+        <button class="secondary" type="button" data-sample="https://example.com">Temiz Örnek</button>
+        <button class="secondary" type="button" data-sample="https://bit.ly/turkiye-giris">Kısaltılmış Link</button>
+        <button class="secondary" type="button" data-sample="http://xn--e-devlt-6qb.tk/login@192.0.2.1/verify?session=1">Yüksek Riskli Örnek</button>
       </div>
+    </section>
 
-      <div style="margin-top:16px;">
-        <label for="apiInput">Opsiyonel ASGI Backend URL (boş bırakılırsa tarayıcı içi heuristik çalışır)</label>
-        <input id="apiInput" type="text" placeholder="http://127.0.0.1:8000" />
+    <!-- QR TAB -->
+    <section id="qrTab" class="card hidden">
+      <div class="dropzone" id="dropzone">
+        <input id="qrFileInput" type="file" accept="image/*" />
+        <p style="margin:0 0 6px; font-weight:600;">QR görselini buraya bırakın veya seçin</p>
+        <p class="muted" style="margin:0;">PNG, JPG, WEBP desteklenir. Canlı API bağlıysa <code>/scan/qr</code> üzerinden; değilse desteklenen tarayıcılarda yerel <code>BarcodeDetector</code> ile çözülür.</p>
       </div>
+      <div id="qrFeedback" class="muted" style="margin-top:12px;"></div>
+    </section>
 
-      <p class="note">
-        Not: GitHub Pages statik barındırma sağlar; yönlendirme zinciri takibi için yerel/uzak Starlette sunucunu bağlayabilirsin.
+    <!-- HISTORY TAB -->
+    <section id="historyTab" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <strong>Son Taramalar (Yerel Tarayıcı Hafızası)</strong>
+        <button id="clearHistoryBtn" class="danger" type="button">Geçmişi Temizle</button>
+      </div>
+      <div id="historyList" class="muted">Henüz kayıtlı tarama yok.</div>
+    </section>
+
+    <!-- SETTINGS TAB -->
+    <section id="settingsTab" class="card hidden">
+      <label for="apiInput">Canlı SafeHop ASGI Sunucu Adresi</label>
+      <input id="apiInput" type="text" placeholder="Örn: http://127.0.0.1:8000" />
+      <div class="row">
+        <button id="saveApiBtn" class="primary" type="button">Kaydet & Test Et</button>
+        <button id="clearApiBtn" class="secondary" type="button">Yerel Moda Dön</button>
+      </div>
+      <p class="muted" style="margin-top:12px;">
+        Not: GitHub Pages üzerinden yerel <code>127.0.0.1:8000</code> sunucunuza istek atabilmek için <code>app/main.py</code> üzerinde CORS başlıklarının açık olması gerekir.
       </p>
-    </div>
+    </section>
 
-    <div id="resultCard" class="card" style="display:none;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+    <!-- RESULT CARD -->
+    <section id="resultCard" class="card hidden">
+      <div class="score-header">
         <div>
-          <strong id="resultUrl"></strong>
-          <div id="resultMode" class="note" style="margin:2px 0 0;"></div>
+          <span id="riskBadge" class="badge low">LOW</span>
+          <div class="mono" id="resultUrl" style="margin-top:8px;"></div>
+          <div class="muted" id="resultMode" style="margin-top:2px;"></div>
         </div>
-        <span id="riskBadge" class="badge low">LOW · 0</span>
+        <div style="text-align:right;">
+          <div class="score-num" id="scoreNum">0</div>
+          <div class="muted">/ 100 Risk Puanı</div>
+        </div>
       </div>
-      <ul id="signalsList"></ul>
-    </div>
+
+      <div class="bar-bg"><div class="bar-fill" id="scoreBar"></div></div>
+
+      <div class="meta-grid" id="metaGrid"></div>
+
+      <h3 style="margin:20px 0 10px; font-size:1rem;">Tespit Edilen Sinyaller</h3>
+      <div id="signalsList"></div>
+
+      <div id="hopsSection" class="hidden">
+        <h3 style="margin:20px 0 10px; font-size:1rem;">Yönlendirme Zinciri (Hops)</h3>
+        <div id="hopsList"></div>
+      </div>
+
+      <div class="row" style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
+        <button id="copyJsonBtn" class="secondary" type="button">JSON Kopyala</button>
+        <button id="downloadJsonBtn" class="secondary" type="button">Raporu İndir (.json)</button>
+      </div>
+    </section>
   </div>
 
   <script>
-    const SHORTENERS = new Set(["bit.ly","tinyurl.com","t.co","goo.gl","ow.ly","is.gd","buff.ly","cutt.ly","rb.gy","rebrand.ly"]);
-    const RISKY_TLDS = [".tk",".ml",".ga",".cf",".gq",".zip",".mov",".top",".xyz"];
+    const SHORTENERS = new Set(["bit.ly","tinyurl.com","t.co","goo.gl","ow.ly","is.gd","buff.ly","cutt.ly","rb.gy","rebrand.ly","shorturl.at","kisa.link"]);
+    const RISKY_TLDS = [".tk",".ml",".ga",".cf",".gq",".zip",".mov",".top",".xyz",".click",".rest",".shop",".support"];
+    const BRAND_KEYWORDS = ["edevlet","e-devlet","ziraat","garanti","akbank","yapikredi","isbank","paypal","apple","google","microsoft","binance","instagram","whatsapp"];
+    const HISTORY_KEY = "safehop_history_v2";
+    const API_KEY = "safehop_api_base";
 
+    let lastReport = null;
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        ["urlTab","qrTab","historyTab","settingsTab"].forEach(id => {
+          document.getElementById(id).classList.toggle("hidden", id !== btn.dataset.tab);
+        });
+      });
+    });
+
+    // Samples
+    document.querySelectorAll("[data-sample]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("urlInput").value = btn.dataset.sample;
+        analyzeUrl(btn.dataset.sample);
+      });
+    });
+
+    // API Config
+    function getApiBase() { return (localStorage.getItem(API_KEY) || "").trim().replace(/\/+$/, ""); }
+    function updateApiPill(online, label) {
+      const dot = document.getElementById("apiDot");
+      const text = document.getElementById("apiText");
+      dot.classList.toggle("online", online);
+      text.textContent = label;
+    }
+
+    async function checkApiHealth(base) {
+      if (!base) { updateApiPill(false, "Tarayıcı İçi Heuristik Mod"); return false; }
+      try {
+        const res = await fetch(`${base}/health`, { method: "GET" });
+        if (!res.ok) throw new Error();
+        updateApiPill(true, `Canlı API Bağlı (${base})`);
+        return true;
+      } catch {
+        updateApiPill(false, "API Erişilemedi — Yerel Mod");
+        return false;
+      }
+    }
+
+    document.getElementById("apiInput").value = getApiBase();
+    if (getApiBase()) checkApiHealth(getApiBase());
+
+    document.getElementById("saveApiBtn").addEventListener("click", async () => {
+      const val = document.getElementById("apiInput").value.trim().replace(/\/+$/, "");
+      localStorage.setItem(API_KEY, val);
+      await checkApiHealth(val);
+    });
+    document.getElementById("clearApiBtn").addEventListener("click", () => {
+      localStorage.removeItem(API_KEY);
+      document.getElementById("apiInput").value = "";
+      updateApiPill(false, "Tarayıcı İçi Heuristik Mod");
+    });
+
+    // Client-side Heuristic Engine
     function heuristicScan(rawUrl) {
       const signals = [];
       let score = 0;
+      const add = (code, label, points, detail) => {
+        score += points;
+        signals.push({ code, label, points, detail });
+      };
+
+      const lower = rawUrl.toLowerCase();
+      if (lower.startsWith("javascript:") || lower.startsWith("data:")) {
+        return {
+          input_url: rawUrl, final_url: rawUrl, redirect_count: 0, hops: [],
+          risk_score: 100, risk_level: "high",
+          signals: [{ code: "DANGEROUS_SCHEME", label: "Tehlikeli Protokol", points: 100, detail: "javascript:/data: bağlantıları kod çalıştırabilir." }]
+        };
+      }
+
       let parsed;
       try { parsed = new URL(rawUrl); } catch {
-        return { level: "high", score: 100, signals: ["Geçersiz URL biçimi"] };
+        return {
+          input_url: rawUrl, final_url: rawUrl, redirect_count: 0, hops: [],
+          risk_score: 90, risk_level: "high",
+          signals: [{ code: "INVALID_URL", label: "Geçersiz URL", points: 90, detail: "Bağlantı standart URL yapısına uymuyor." }]
+        };
       }
+
       const host = (parsed.hostname || "").toLowerCase();
-      if (parsed.protocol !== "https:") { score += 20; signals.push("HTTPS kullanılmıyor (+20)"); }
-      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) { score += 30; signals.push("Alan adı yerine IP adresi (+30)"); }
-      if (SHORTENERS.has(host)) { score += 15; signals.push("Kısaltma servisi tespit edildi (+15)"); }
-      if (RISKY_TLDS.some(tld => host.endsWith(tld))) { score += 18; signals.push("Yüksek riskli TLD (+18)"); }
-      if (host.includes("xn--")) { score += 22; signals.push("Punycode alan adı (+22)"); }
-      if (rawUrl.includes("@")) { score += 30; signals.push("URL içinde @ işareti (+30)"); }
+      const parts = host.split(".").filter(Boolean);
+
+      if (parsed.protocol !== "https:") add("NO_HTTPS", "Şifresiz Bağlantı (HTTP)", 20, "HTTPS yerine HTTP kullanılıyor.");
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) add("IP_HOST", "Doğrudan IP Adresi", 30, "Alan adı yerine IP adresi üzerinden erişim isteniyor.");
+      if (SHORTENERS.has(host)) add("SHORTENER", "URL Kısaltıcı", 15, `${host} hedef bağlantıyı gizliyor olabilir.`);
+      if (RISKY_TLDS.some(tld => host.endsWith(tld))) add("RISKY_TLD", "Şüpheli Uzantı (TLD)", 18, "Oltalama kampanyalarında sık görülen uzantı.");
+      if (host.includes("xn--")) add("PUNYCODE_DOMAIN", "Punycode / Homograf Riski", 22, "Görsel olarak taklit edilmiş karakterler içerebilir.");
+      if (rawUrl.includes("@")) add("AT_SYMBOL_URL", "URL İçinde @ İşareti", 30, "Gerçek hedef alan adını maskelemek için kullanılır.");
+      if (parts.length >= 4) add("MANY_SUBDOMAINS", "Aşırı Alt Alan Adı", 12, `${parts.length} seviyeli alan adı yapısı tespit edildi.`);
+      if (parsed.port && !["80","443"].includes(parsed.port)) add("UNUSUAL_PORT", "Standart Dışı Port", 15, `Port ${parsed.port} üzerinden bağlantı.`);
+      if (rawUrl.length > 100) add("LONG_URL", "Aşırı Uzun URL", 10, `${rawUrl.length} karakter uzunluğunda bağlantı.`);
+      if ((rawUrl.match(/%[0-9a-fA-F]{2}/g) || []).length >= 3) add("ENCODED_CHARS", "Yoğun URL Kodlama", 10, "Adres içinde gizlenmiş karakterler mevcut.");
+
+      const matchedBrand = BRAND_KEYWORDS.find(b => host.includes(b) || parsed.pathname.toLowerCase().includes(b));
+      if (matchedBrand && !host.endsWith(`${matchedBrand}.com`) && !host.endsWith(`${matchedBrand}.com.tr`) && !host.endsWith("turkiye.gov.tr")) {
+        add("BRAND_IMPERSONATION", "Marka Taklidi Şüphesi", 20, `Adres içinde "${matchedBrand}" anahtar kelimesi geçiyor.`);
+      }
+
       score = Math.min(score, 100);
       const level = score >= 60 ? "high" : score >= 30 ? "medium" : "low";
-      return { level, score, signals };
+      return {
+        input_url: rawUrl,
+        final_url: rawUrl,
+        redirect_count: 0,
+        hops: [{ step: 1, url: rawUrl, status_code: null, location: null }],
+        risk_score: score,
+        risk_level: level,
+        signals,
+        meta: {
+          protocol: parsed.protocol.replace(":", "").toUpperCase(),
+          host,
+          port: parsed.port || (parsed.protocol === "https:" ? "443" : "80"),
+          length: rawUrl.length
+        }
+      };
     }
 
-    function renderResult(url, mode, data) {
+    function renderReport(report, mode) {
+      lastReport = { ...report, mode, scanned_at: new Date().toISOString() };
       const card = document.getElementById("resultCard");
       const badge = document.getElementById("riskBadge");
-      const list = document.getElementById("signalsList");
-      document.getElementById("resultUrl").textContent = url;
+      const bar = document.getElementById("scoreBar");
+
+      badge.className = `badge ${report.risk_level}`;
+      badge.textContent = `${report.risk_level.toUpperCase()} RISK`;
+      document.getElementById("scoreNum").textContent = report.risk_score;
+      document.getElementById("resultUrl").textContent = report.final_url || report.input_url;
       document.getElementById("resultMode").textContent = mode;
-      badge.className = `badge ${data.level}`;
-      badge.textContent = `${data.level.toUpperCase()} · ${data.score}`;
-      list.innerHTML = "";
-      if (!data.signals.length) {
-        const li = document.createElement("li");
-        li.textContent = "Belirgin risk sinyali bulunmadı.";
-        list.appendChild(li);
+
+      bar.style.width = `${report.risk_score}%`;
+      bar.style.background = report.risk_level === "high" ? "var(--high)" : report.risk_level === "medium" ? "var(--med)" : "var(--low)";
+
+      // Meta
+      const meta = report.meta || {};
+      const metaItems = [
+        ["Protokol", meta.protocol || "—"],
+        ["Alan Adı", meta.host || "—"],
+        ["Yönlendirme", String(report.redirect_count || 0)],
+        ["Uzunluk", meta.length ? `${meta.length} kr.` : "—"]
+      ];
+      document.getElementById("metaGrid").innerHTML = metaItems.map(([k, v]) =>
+        `<div class="meta-box"><div class="k">${k}</div><div class="v">${v}</div></div>`
+      ).join("");
+
+      // Signals
+      const sigEl = document.getElementById("signalsList");
+      if (!report.signals || !report.signals.length) {
+        sigEl.innerHTML = `<div class="signal-item"><div><strong>Temiz Görünüyor</strong><div class="muted">Belirgin bir risk sinyali tespit edilmedi.</div></div><span class="badge low">0</span></div>`;
       } else {
-        for (const s of data.signals) {
-          const li = document.createElement("li");
-          li.textContent = s;
-          list.appendChild(li);
-        }
+        sigEl.innerHTML = report.signals.map(s => `
+          <div class="signal-item">
+            <div><strong>${s.label}</strong><div class="muted">${s.detail}</div></div>
+            <span class="signal-pts ${s.points >= 25 ? "high" : ""}">+${s.points}</span>
+          </div>
+        `).join("");
       }
-      card.style.display = "block";
+
+      // Hops
+      const hopsSec = document.getElementById("hopsSection");
+      const hopsEl = document.getElementById("hopsList");
+      if (report.hops && report.hops.length > 0) {
+        hopsSec.classList.remove("hidden");
+        hopsEl.innerHTML = report.hops.map(h => `
+          <div class="hop-step">
+            <span class="badge low" style="padding:2px 8px;">#${h.step}</span>
+            <span>${h.url}</span>
+            ${h.status_code ? `<span class="muted">(${h.status_code})</span>` : ""}
+          </div>
+        `).join("");
+      } else {
+        hopsSec.classList.add("hidden");
+      }
+
+      card.classList.remove("hidden");
+      saveHistory(report.input_url, report.risk_score, report.risk_level);
     }
 
-    document.getElementById("analyzeBtn").addEventListener("click", async () => {
-      const url = document.getElementById("urlInput").value.trim();
-      const apiBase = document.getElementById("apiInput").value.trim().replace(/\/+$/, "");
+    // History
+    function loadHistory() {
+      try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; }
+    }
+    function saveHistory(url, score, level) {
+      const list = loadHistory().filter(item => item.url !== url);
+      list.unshift({ url, score, level, ts: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) });
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 15)));
+      renderHistory();
+    }
+    function renderHistory() {
+      const list = loadHistory();
+      document.getElementById("histCount").textContent = list.length;
+      const el = document.getElementById("historyList");
+      if (!list.length) { el.innerHTML = "Henüz kayıtlı tarama yok."; return; }
+      el.innerHTML = list.map(item => `
+        <div class="history-item">
+          <div style="min-width:0;">
+            <div class="mono">${item.url}</div>
+            <div class="muted">${item.ts}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="badge ${item.level}">${item.score}</span>
+            <button class="secondary" type="button" data-rescan="${item.url}">Tekrar</button>
+          </div>
+        </div>
+      `).join("");
+      el.querySelectorAll("[data-rescan]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("urlInput").value = btn.dataset.rescan;
+          document.querySelector('[data-tab="urlTab"]').click();
+          analyzeUrl(btn.dataset.rescan);
+        });
+      });
+    }
+    document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+      localStorage.removeItem(HISTORY_KEY);
+      renderHistory();
+    });
+    renderHistory();
+
+    // Analyze Action
+    async function analyzeUrl(rawUrl) {
+      const url = (rawUrl || "").trim();
       if (!url) return;
+      const apiBase = getApiBase();
 
       if (apiBase) {
         try {
@@ -172,26 +469,94 @@
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const json = await res.json();
-          const signals = (json.signals || []).map(x => `${x.label}: ${x.detail} (+${x.points})`);
-          renderResult(json.final_url || url, `Canlı API (${apiBase})`, {
-            level: json.risk_level,
-            score: json.risk_score,
-            signals
-          });
+          let parsedHost = "—", parsedProto = "—";
+          try {
+            const p = new URL(json.final_url || url);
+            parsedHost = p.hostname;
+            parsedProto = p.protocol.replace(":", "").toUpperCase();
+          } catch {}
+          json.meta = { protocol: parsedProto, host: parsedHost, length: (json.final_url || url).length };
+          renderReport(json, `Canlı ASGI API (${apiBase})`);
           return;
         } catch (err) {
-          renderResult(url, `API erişilemedi (${err.message}) — yerel ön-analize düşüldü`, heuristicScan(url));
+          const fallback = heuristicScan(url);
+          renderReport(fallback, `API erişilemedi (${err.message}) — yerel heuristiğe düşüldü`);
           return;
         }
       }
-      renderResult(url, "Tarayıcı içi heuristik mod", heuristicScan(url));
+      renderReport(heuristicScan(url), "Tarayıcı içi gelişmiş heuristik analiz");
+    }
+
+    document.getElementById("analyzeBtn").addEventListener("click", () => analyzeUrl(document.getElementById("urlInput").value));
+
+    // QR Handling
+    const dropzone = document.getElementById("dropzone");
+    const qrFileInput = document.getElementById("qrFileInput");
+    const qrFeedback = document.getElementById("qrFeedback");
+    dropzone.addEventListener("click", () => qrFileInput.click());
+    dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", e => {
+      e.preventDefault(); dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) handleQrFile(e.dataTransfer.files[0]);
+    });
+    qrFileInput.addEventListener("change", () => {
+      if (qrFileInput.files.length) handleQrFile(qrFileInput.files[0]);
     });
 
-    document.getElementById("sampleSafe").addEventListener("click", () => {
-      document.getElementById("urlInput").value = "https://example.com";
+    async function handleQrFile(file) {
+      qrFeedback.textContent = `"${file.name}" işleniyor...`;
+      const apiBase = getApiBase();
+      if (apiBase) {
+        try {
+          const fd = new FormData();
+          fd.append("file", file);
+          const res = await fetch(`${apiBase}/scan/qr`, { method: "POST", body: fd });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          qrFeedback.textContent = `QR çözüldü: ${json.input_url}`;
+          renderReport(json, `Canlı API QR Analizi (${apiBase})`);
+          return;
+        } catch (err) {
+          qrFeedback.textContent = `API QR hatası (${err.message}). Tarayıcı içi okuyucu deneniyor...`;
+        }
+      }
+
+      if ("BarcodeDetector" in window) {
+        try {
+          const bitmap = await createImageBitmap(file);
+          const detector = new BarcodeDetector({ formats: ["qr_code"] });
+          const codes = await detector.detect(bitmap);
+          if (!codes.length) {
+            qrFeedback.textContent = "Görselde QR kod bulunamadı.";
+            return;
+          }
+          const decoded = codes[0].rawValue;
+          qrFeedback.textContent = `Yerel olarak çözüldü: ${decoded}`;
+          document.getElementById("urlInput").value = decoded;
+          renderReport(heuristicScan(decoded), "Tarayıcı içi QR + Heuristik analiz");
+          return;
+        } catch (err) {
+          qrFeedback.textContent = `Yerel QR okuma başarısız: ${err.message}`;
+          return;
+        }
+      }
+      qrFeedback.textContent = "Bu tarayıcı yerel QR çözmeyi desteklemiyor. API Ayarları sekmesinden canlı SafeHop sunucunu bağlayabilirsin.";
+    }
+
+    // Export
+    document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+      if (!lastReport) return;
+      await navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
+      alert("Rapor panoya kopyalandı.");
     });
-    document.getElementById("sampleRisky").addEventListener("click", () => {
-      document.getElementById("urlInput").value = "http://xn--exmple-cua.com/login@192.0.2.1";
+    document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+      if (!lastReport) return;
+      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "safehop-report.json";
+      a.click();
     });
   </script>
 </body>
