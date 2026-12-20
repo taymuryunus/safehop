@@ -1,6 +1,6 @@
 import ipaddress
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlparse
 
 
 def _is_private_or_reserved(ip_str: str) -> bool:
@@ -22,8 +22,8 @@ def inspect_target_host(raw_url: str) -> tuple[bool, str | None]:
     if "://" not in candidate:
         candidate = "http://" + candidate
 
-    split = urlsplit(candidate)
-    host = (split.hostname or "").strip().lower().rstrip(".")
+    parsed = urlparse(candidate)
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
     if not host:
         return False, "MISSING_HOST"
 
@@ -42,7 +42,7 @@ def inspect_target_host(raw_url: str) -> tuple[bool, str | None]:
         return True, None
 
     for info in infos:
-        sockaddr = info[4]
+        sockaddr = info[4] if len(info) > 4 else None
         if not sockaddr:
             continue
         ip_str = str(sockaddr[0]).split("%")[0]
