@@ -6,26 +6,25 @@ const API_KEY = "safehop_api_base";
 
 let lastReport = null;
 
-// Tabs
-document.querySelectorAll(".tab-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    ["urlTab","bulkTab","qrTab","historyTab","settingsTab"].forEach(id => {
-      document.getElementById(id).classList.toggle("hidden", id !== btn.dataset.tab);
-    });
+function setActiveTab(tabId) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  ["urlTab","bulkTab","qrTab","historyTab","settingsTab"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("hidden", id !== tabId);
   });
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
 });
 
-// Keyboard shortcuts: '/' focuses URL input
 document.addEventListener("keydown", e => {
-  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+  if (e.key === "/" && document.activeElement && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
     e.preventDefault();
     document.getElementById("urlInput").focus();
   }
 });
 
-// Samples
 document.querySelectorAll("[data-sample]").forEach(btn => {
   btn.addEventListener("click", () => {
     document.getElementById("urlInput").value = btn.dataset.sample;
@@ -102,9 +101,13 @@ function heuristicScan(rawUrl) {
 
   let parsed;
   try { parsed = new URL(rawUrl); } catch {
-    return { input_url: rawUrl, final_url: rawUrl, redirect_count: 0, hops: [], risk_score: 90, risk_level: "high",
-      signals: [{ code: "INVALID_URL", label: "Geçersiz URL", points: 90, detail: "Standart URL formatında değil." }] };
+    return {
+      input_url: rawUrl, final_url: rawUrl, redirect_count: 0, hops: [],
+      risk_score: 90, risk_level: "high",
+      signals: [{ code: "INVALID_URL", label: "Geçersiz URL", points: 90, detail: "Standart URL formatında değil." }]
+    };
   }
+
   const host = (parsed.hostname || "").toLowerCase();
   if (parsed.protocol !== "https:") add("NO_HTTPS", "HTTPS Yok", 20, "Bağlantı şifrelenmemiş.");
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) add("IP_HOST", "IP Adresi", 30, "Alan adı yerine IP kullanılmış.");
@@ -115,10 +118,59 @@ function heuristicScan(rawUrl) {
   if (BRAND_KEYWORDS.some(b => host.includes(b)) && !host.endsWith("turkiye.gov.tr")) {
     add("BRAND_SPOOF", "Marka Taklidi", 20, "Bilinen marka adı şüpheli hostta geçiyor.");
   }
+
   score = Math.min(score, 100);
   const level = score >= 60 ? "high" : score >= 30 ? "medium" : "low";
   return { input_url: rawUrl, final_url: rawUrl, redirect_count: 0, hops: [], risk_score: score, risk_level: level, signals };
 }
+
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; }
+}
+
+function updateKpis() {
+  const list = loadHistory();
+  document.getElementById("kpiTotal").textContent = String(list.length);
+  document.getElementById("kpiHigh").textContent = String(list.filter(x => x.level === "high").length);
+  const avg = list.length ? Math.round(list.reduce((a, b) => a + (Number(b.score) || 0), 0) / list.length) : 0;
+  document.getElementById("kpiAvg").textContent = String(avg);
+}
+
+function saveHistory(url, score, level) {
+  const next = [
+    { url, score, level, ts: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) },
+    ...loadHistory().filter(x => x.url !== url)
+  ].slice(0, 20);
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = loadHistory();
+  document.getElementById("histCount").textContent = String(list.length);
+  updateKpis();
+  const el = document.getElementById("historyList");
+  if (!list.length) { el.innerHTML = "Henüz kayıt yok."; return; }
+  el.innerHTML = list.map(i => `
+    <div class="history-item">
+      <div><div class="mono">${i.url}</div><div class="muted">${i.ts}</div></div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="badge ${i.level}">${i.score}</span>
+        <button class="secondary" type="button" data-rescan="${i.url}">Tara</button>
+      </div>
+    </div>
+  `).join("");
+  el.querySelectorAll("[data-rescan]").forEach(b => b.addEventListener("click", () => {
+    document.getElementById("urlInput").value = b.dataset.rescan;
+    setActiveTab("urlTab");
+    analyzeUrl(b.dataset.rescan);
+  }));
+}
+
+document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+  localStorage.removeItem(HISTORY_KEY);
+  renderHistory();
+});
 
 function renderReport(report, mode, reqId = "") {
   lastReport = { ...report, mode, request_id: reqId || null, scanned_at: new Date().toISOString() };
@@ -144,7 +196,11 @@ function renderReport(report, mode, reqId = "") {
   } else {
     sigEl.innerHTML = report.signals.map(s => `
       <div class="signal-item">
-        <div><strong>${s.label}</strong><div class="muted">${s.detail}</div><div class="signal-bar"><i style="width:${Math.min(100, s.points * 3)}%"></i></div></div>
+        <div>
+          <strong>${s.label}</strong>
+          <div class="muted">${s.detail}</div>
+          <div class="signal-bar"><i style="width:${Math.min(100, s.points * 3)}%"></i></div>
+        </div>
         <span class="signal-pts ${s.points >= 25 ? "high" : ""}">+${s.points}</span>
       </div>
     `).join("");
@@ -189,6 +245,35 @@ document.getElementById("urlInput").addEventListener("keydown", e => {
   if (e.key === "Enter") analyzeUrl(document.getElementById("urlInput").value);
 });
 
+// Bulk Scan
+document.getElementById("bulkSampleBtn").addEventListener("click", () => {
+  document.getElementById("bulkInput").value = [
+    "https://example.com",
+    "https://bit.ly/turkiye-giris",
+    "http://xn--e-devlt-6qb.tk/login@192.0.2.1/verify",
+    "https://docs.github.com/pages"
+  ].join("\n");
+});
+
+document.getElementById("bulkAnalyzeBtn").addEventListener("click", () => {
+  const lines = document.getElementById("bulkInput").value
+    .split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 25);
+  if (!lines.length) return;
+  const rows = lines.map(url => {
+    const r = heuristicScan(url);
+    const top = r.signals && r.signals[0] ? r.signals[0].label : "Temiz";
+    saveHistory(r.input_url, r.risk_score, r.risk_level);
+    return `<tr>
+      <td class="mono">${url}</td>
+      <td><strong>${r.risk_score}</strong></td>
+      <td><span class="badge ${r.risk_level}">${r.risk_level}</span></td>
+      <td>${top}</td>
+    </tr>`;
+  });
+  document.getElementById("bulkTableBody").innerHTML = rows.join("");
+  document.getElementById("bulkTableWrap").classList.remove("hidden");
+});
+
 // QR
 const dropzone = document.getElementById("dropzone");
 const qrFileInput = document.getElementById("qrFileInput");
@@ -226,42 +311,12 @@ qrFileInput.addEventListener("change", async () => {
   fb.textContent = "QR okunamadı; canlı API bağlamayı deneyin.";
 });
 
-// History & Export
-function loadHistory() { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } }
-function saveHistory(url, score, level) {
-  const next = [{ url, score, level, ts: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) },
-    ...loadHistory().filter(x => x.url !== url)].slice(0, 15);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-  renderHistory();
-}
-function renderHistory() {
-  const list = loadHistory();
-  document.getElementById("histCount").textContent = list.length;
-  const el = document.getElementById("historyList");
-  if (!list.length) { el.innerHTML = "Henüz kayıt yok."; return; }
-  el.innerHTML = list.map(i => `
-    <div class="history-item">
-      <div><div class="mono">${i.url}</div><div class="muted">${i.ts}</div></div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <span class="badge ${i.level}">${i.score}</span>
-        <button class="secondary" type="button" data-rescan="${i.url}">Tara</button>
-      </div>
-    </div>
-  `).join("");
-  el.querySelectorAll("[data-rescan]").forEach(b => b.addEventListener("click", () => {
-    document.getElementById("urlInput").value = b.dataset.rescan;
-    document.querySelector('[data-tab="urlTab"]').click();
-    analyzeUrl(b.dataset.rescan);
-  }));
-}
-document.getElementById("clearHistoryBtn").addEventListener("click", () => { localStorage.removeItem(HISTORY_KEY); renderHistory(); });
-renderHistory();
-
 document.getElementById("copySummaryBtn").addEventListener("click", async () => {
   if (!lastReport) return;
   await navigator.clipboard.writeText(document.getElementById("summaryBox").textContent);
   alert("Özet kopyalandı.");
 });
+
 document.getElementById("downloadJsonBtn").addEventListener("click", () => {
   if (!lastReport) return;
   const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" });
@@ -271,46 +326,4 @@ document.getElementById("downloadJsonBtn").addEventListener("click", () => {
   a.click();
 });
 
-function updateKpis() {
-  const list = loadHistory();
-  document.getElementById("kpiTotal").textContent = String(list.length);
-  const highCount = list.filter(x => x.level === "high").length;
-  document.getElementById("kpiHigh").textContent = String(highCount);
-  const avg = list.length ? Math.round(list.reduce((a, b) => a + (Number(b.score) || 0), 0) / list.length) : 0;
-  document.getElementById("kpiAvg").textContent = String(avg);
-}
-
-const origRenderHistory = renderHistory;
-renderHistory = function() {
-  origRenderHistory();
-  updateKpis();
-};
-updateKpis();
-
-document.getElementById("bulkSampleBtn").addEventListener("click", () => {
-  document.getElementById("bulkInput").value = [
-    "https://example.com",
-    "https://bit.ly/turkiye-giris",
-    "http://xn--e-devlt-6qb.tk/login@192.0.2.1/verify",
-    "https://docs.github.com/pages"
-  ].join("\n");
-});
-
-document.getElementById("bulkAnalyzeBtn").addEventListener("click", () => {
-  const lines = document.getElementById("bulkInput").value
-    .split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 25);
-  if (!lines.length) return;
-  const rows = lines.map(url => {
-    const r = heuristicScan(url);
-    const top = r.signals && r.signals[0] ? r.signals[0].label : "Temiz";
-    saveHistory(r.input_url, r.risk_score, r.risk_level);
-    return `<tr>
-      <td class="mono">${url}</td>
-      <td><strong>${r.risk_score}</strong></td>
-      <td><span class="badge ${r.risk_level}">${r.risk_level}</span></td>
-      <td>${top}</td>
-    </tr>`;
-  });
-  document.getElementById("bulkTableBody").innerHTML = rows.join("");
-  document.getElementById("bulkTableWrap").classList.remove("hidden");
-});
+renderHistory();
