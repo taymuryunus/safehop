@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SafeHop — QR & Bağlantı Risk Analizi</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #121a30;
+      --text: #e6ecf8;
+      --muted: #9fb0d0;
+      --accent: #38bdf8;
+      --low: #22c55e;
+      --med: #f59e0b;
+      --high: #ef4444;
+      --border: #243152;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 32px 18px 64px; }
+    h1 { margin: 0 0 6px; font-size: 1.8rem; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    label { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="url"], input[type="text"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0b1122;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    button {
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: 0;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #061220;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .low { background: rgba(34,197,94,.18); color: var(--low); }
+    .medium { background: rgba(245,158,11,.18); color: var(--med); }
+    .high { background: rgba(239,68,68,.18); color: var(--high); }
+    ul { padding-left: 18px; margin: 10px 0 0; }
+    li { margin-bottom: 6px; }
+    .note { font-size: 0.85rem; color: var(--muted); margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>SafeHop</h1>
+    <p class="sub">QR ve bağlantılar için statik ön-analiz arayüzü (opsiyonel canlı ASGI API bağlantısıyla)</p>
+
+    <div class="card">
+      <label for="urlInput">Analiz edilecek URL</label>
+      <input id="urlInput" type="url" placeholder="https://example.com" value="https://bit.ly/demo-login" />
+
+      <div class="row">
+        <button id="analyzeBtn" type="button">Analiz Et</button>
+        <button id="sampleSafe" class="secondary" type="button">Temiz Örnek</button>
+        <button id="sampleRisky" class="secondary" type="button">Şüpheli Örnek</button>
+      </div>
+
+      <div style="margin-top:16px;">
+        <label for="apiInput">Opsiyonel ASGI Backend URL (boş bırakılırsa tarayıcı içi heuristik çalışır)</label>
+        <input id="apiInput" type="text" placeholder="http://127.0.0.1:8000" />
+      </div>
+
+      <p class="note">
+        Not: GitHub Pages statik barındırma sağlar; yönlendirme zinciri takibi için yerel/uzak Starlette sunucunu bağlayabilirsin.
+      </p>
+    </div>
+
+    <div id="resultCard" class="card" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <div>
+          <strong id="resultUrl"></strong>
+          <div id="resultMode" class="note" style="margin:2px 0 0;"></div>
+        </div>
+        <span id="riskBadge" class="badge low">LOW · 0</span>
+      </div>
+      <ul id="signalsList"></ul>
+    </div>
+  </div>
+
+  <script>
+    const SHORTENERS = new Set(["bit.ly","tinyurl.com","t.co","goo.gl","ow.ly","is.gd","buff.ly","cutt.ly","rb.gy","rebrand.ly"]);
+    const RISKY_TLDS = [".tk",".ml",".ga",".cf",".gq",".zip",".mov",".top",".xyz"];
+
+    function heuristicScan(rawUrl) {
+      const signals = [];
+      let score = 0;
+      let parsed;
+      try { parsed = new URL(rawUrl); } catch {
+        return { level: "high", score: 100, signals: ["Geçersiz URL biçimi"] };
+      }
+      const host = (parsed.hostname || "").toLowerCase();
+      if (parsed.protocol !== "https:") { score += 20; signals.push("HTTPS kullanılmıyor (+20)"); }
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) { score += 30; signals.push("Alan adı yerine IP adresi (+30)"); }
+      if (SHORTENERS.has(host)) { score += 15; signals.push("Kısaltma servisi tespit edildi (+15)"); }
+      if (RISKY_TLDS.some(tld => host.endsWith(tld))) { score += 18; signals.push("Yüksek riskli TLD (+18)"); }
+      if (host.includes("xn--")) { score += 22; signals.push("Punycode alan adı (+22)"); }
+      if (rawUrl.includes("@")) { score += 30; signals.push("URL içinde @ işareti (+30)"); }
+      score = Math.min(score, 100);
+      const level = score >= 60 ? "high" : score >= 30 ? "medium" : "low";
+      return { level, score, signals };
+    }
+
+    function renderResult(url, mode, data) {
+      const card = document.getElementById("resultCard");
+      const badge = document.getElementById("riskBadge");
+      const list = document.getElementById("signalsList");
+      document.getElementById("resultUrl").textContent = url;
+      document.getElementById("resultMode").textContent = mode;
+      badge.className = `badge ${data.level}`;
+      badge.textContent = `${data.level.toUpperCase()} · ${data.score}`;
+      list.innerHTML = "";
+      if (!data.signals.length) {
+        const li = document.createElement("li");
+        li.textContent = "Belirgin risk sinyali bulunmadı.";
+        list.appendChild(li);
+      } else {
+        for (const s of data.signals) {
+          const li = document.createElement("li");
+          li.textContent = s;
+          list.appendChild(li);
+        }
+      }
+      card.style.display = "block";
+    }
+
+    document.getElementById("analyzeBtn").addEventListener("click", async () => {
+      const url = document.getElementById("urlInput").value.trim();
+      const apiBase = document.getElementById("apiInput").value.trim().replace(/\/+$/, "");
+      if (!url) return;
+
+      if (apiBase) {
+        try {
+          const res = await fetch(`${apiBase}/scan/url`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url })
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          const signals = (json.signals || []).map(x => `${x.label}: ${x.detail} (+${x.points})`);
+          renderResult(json.final_url || url, `Canlı API (${apiBase})`, {
+            level: json.risk_level,
+            score: json.risk_score,
+            signals
+          });
+          return;
+        } catch (err) {
+          renderResult(url, `API erişilemedi (${err.message}) — yerel ön-analize düşüldü`, heuristicScan(url));
+          return;
+        }
+      }
+      renderResult(url, "Tarayıcı içi heuristik mod", heuristicScan(url));
+    });
+
+    document.getElementById("sampleSafe").addEventListener("click", () => {
+      document.getElementById("urlInput").value = "https://example.com";
+    });
+    document.getElementById("sampleRisky").addEventListener("click", () => {
+      document.getElementById("urlInput").value = "http://xn--exmple-cua.com/login@192.0.2.1";
+    });
+  </script>
+</body>
+</html>
