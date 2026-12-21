@@ -290,6 +290,5 @@ Commercial licensing, partnership, and authorized usage arrangements may be cons
 
 The public repository serves as a project showcase and technical portfolio. Public visibility does not grant permission to reuse or commercially exploit the source code.
 
-For licensing and commercial inquiries:
-
-Contact: taymuryunus2@gmail.com
+Commercial Licensing & Inquiries:
+taymuryunus2@gmail.com
