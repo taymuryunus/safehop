@@ -17,6 +17,13 @@ const BRAND_DOMAINS = {
 const HISTORY_KEY = "safehop_history_v3";
 const API_KEY = "safehop_api_base";
 
+function createTextElement(tag, className = "", text = "") {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  element.textContent = String(text ?? "");
+  return element;
+}
+
 let lastReport = null;
 let qrStream = null;
 let qrScanTimer = null;
@@ -116,6 +123,8 @@ function setGauge(score, level) {
 
 function renderAnatomy(rawUrl) {
   const el = document.getElementById("anatomyBox");
+  el.replaceChildren();
+
   try {
     const u = new URL(rawUrl);
     const parts = [
@@ -125,9 +134,18 @@ function renderAnatomy(rawUrl) {
       ["path", u.pathname || "/"],
       ["query", u.search ? `${u.searchParams.size} param` : "yok"]
     ];
-    el.innerHTML = parts.map(([k, v]) => `<span class="chip"><b>${k}</b>${v}</span>`).join("");
+
+    for (const [key, value] of parts) {
+      const chip = createTextElement("span", "chip");
+      chip.append(createTextElement("b", "", key));
+      chip.append(document.createTextNode(String(value)));
+      el.append(chip);
+    }
   } catch {
-    el.innerHTML = `<span class="chip"><b>parse</b>geçersiz URL</span>`;
+    const chip = createTextElement("span", "chip");
+    chip.append(createTextElement("b", "", "parse"));
+    chip.append(document.createTextNode("geçersiz URL"));
+    el.append(chip);
   }
 }
 
@@ -182,7 +200,27 @@ function heuristicScan(rawUrl) {
 }
 
 function loadHistory() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; }
+  try {
+    const stored = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    if (!Array.isArray(stored)) return [];
+
+    return stored
+      .filter(item =>
+        item &&
+        typeof item === "object" &&
+        typeof item.url === "string" &&
+        typeof item.ts === "string"
+      )
+      .slice(0, 20)
+      .map(item => ({
+        url: item.url.slice(0, 4096),
+        ts: item.ts.slice(0, 64),
+        score: Math.max(0, Math.min(100, Number(item.score) || 0)),
+        level: ["low", "medium", "high"].includes(item.level) ? item.level : "low"
+      }));
+  } catch {
+    return [];
+  }
 }
 
 function updateKpis() {
@@ -206,22 +244,41 @@ function renderHistory() {
   const list = loadHistory();
   document.getElementById("histCount").textContent = String(list.length);
   updateKpis();
+
   const el = document.getElementById("historyList");
-  if (!list.length) { el.innerHTML = "Henüz kayıt yok."; return; }
-  el.innerHTML = list.map(i => `
-    <div class="history-item">
-      <div><div class="mono">${i.url}</div><div class="muted">${i.ts}</div></div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <span class="badge ${i.level}">${i.score}</span>
-        <button class="secondary" type="button" data-rescan="${i.url}">Tara</button>
-      </div>
-    </div>
-  `).join("");
-  el.querySelectorAll("[data-rescan]").forEach(b => b.addEventListener("click", () => {
-    document.getElementById("urlInput").value = b.dataset.rescan;
-    setActiveTab("urlTab");
-    analyzeUrl(b.dataset.rescan);
-  }));
+  el.replaceChildren();
+
+  if (!list.length) {
+    el.textContent = "Henüz kayıt yok.";
+    return;
+  }
+
+  for (const item of list) {
+    const row = createTextElement("div", "history-item");
+    const info = document.createElement("div");
+
+    info.append(createTextElement("div", "mono", item.url));
+    info.append(createTextElement("div", "muted", item.ts));
+
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "8px";
+    actions.style.alignItems = "center";
+
+    actions.append(createTextElement("span", `badge ${item.level}`, item.score));
+
+    const button = createTextElement("button", "secondary", "Tara");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      document.getElementById("urlInput").value = String(item.url ?? "");
+      setActiveTab("urlTab");
+      analyzeUrl(String(item.url ?? ""));
+    });
+
+    actions.append(button);
+    row.append(info, actions);
+    el.append(row);
+  }
 }
 
 document.getElementById("clearHistoryBtn").addEventListener("click", () => {
@@ -230,50 +287,105 @@ document.getElementById("clearHistoryBtn").addEventListener("click", () => {
 });
 
 function renderReport(report, mode, reqId = "") {
+  const validLevels = new Set(["low", "medium", "high"]);
+  const level = validLevels.has(report.risk_level) ? report.risk_level : "low";
+  const score = Math.max(0, Math.min(100, Number(report.risk_score) || 0));
+  const signals = Array.isArray(report.signals)
+    ? report.signals.filter(signal =>
+        signal && typeof signal === "object" && !Array.isArray(signal)
+      ).slice(0, 100)
+    : [];
+  const hops = Array.isArray(report.hops)
+    ? report.hops
+        .filter(hop => hop && typeof hop === "object" && !Array.isArray(hop))
+        .slice(0, 50)
+        .map(hop => ({
+          step: Math.max(0, Math.min(1000, Number(hop.step) || 0)),
+          url: String(hop.url ?? "").slice(0, 4096),
+          status_code: String(hop.status_code ?? "").slice(0, 32)
+        }))
+    : [];
+
+  for (let i = signals.length - 1; i >= 0; i--) {
+    signals[i] = {
+      label: String(signals[i].label ?? "").slice(0, 200),
+      detail: String(signals[i].detail ?? "").slice(0, 1000),
+      points: Math.max(0, Math.min(100, Number(signals[i].points) || 0))
+    };
+  }
+
   lastReport = { ...report, mode, request_id: reqId || null, scanned_at: new Date().toISOString() };
   document.getElementById("resultCard").classList.remove("hidden");
 
   const badge = document.getElementById("riskBadge");
-  badge.className = `badge ${report.risk_level}`;
-  badge.textContent = report.risk_level === "high" ? "Yüksek Risk" : report.risk_level === "medium" ? "Orta Risk" : "Düşük Risk";
+  badge.className = `badge ${level}`;
+  badge.textContent = level === "high" ? "Yüksek Risk" : level === "medium" ? "Orta Risk" : "Düşük Risk";
 
-  setGauge(report.risk_score, report.risk_level);
-  const target = report.final_url || report.input_url;
+  setGauge(score, level);
+
+  const target = String(report.final_url || report.input_url || "");
   document.getElementById("resultUrl").textContent = target;
-  document.getElementById("resultMode").textContent = reqId ? `${mode} · req:${reqId.slice(0, 8)}` : mode;
+  document.getElementById("resultMode").textContent =
+    reqId ? `${mode} · req:${String(reqId).slice(0, 8)}` : mode;
   renderAnatomy(target);
 
-  const topSignal = report.signals && report.signals[0] ? report.signals[0].label : "belirgin anomali yok";
+  const topSignal = signals.length ? String(signals[0].label ?? "") : "belirgin anomali yok";
   document.getElementById("summaryBox").textContent =
-    `SafeHop Özeti: ${target} için risk puanı ${report.risk_score}/100 (${report.risk_level.toUpperCase()}), yönlendirme sayısı ${report.redirect_count || 0}, öne çıkan bulgu: ${topSignal}.`;
+    `SafeHop Özeti: ${target} için risk puanı ${score}/100 (${level.toUpperCase()}), yönlendirme sayısı ${Number(report.redirect_count) || 0}, öne çıkan bulgu: ${topSignal}.`;
 
   const sigEl = document.getElementById("signalsList");
-  if (!report.signals || !report.signals.length) {
-    sigEl.innerHTML = `<div class="signal-item"><div><strong>Temiz</strong><div class="muted">Risk sinyali bulunmadı.</div></div><span class="signal-pts">0</span></div>`;
+  sigEl.replaceChildren();
+
+  if (!signals.length) {
+    const item = createTextElement("div", "signal-item");
+    const info = document.createElement("div");
+    info.append(createTextElement("strong", "", "Temiz"));
+    info.append(createTextElement("div", "muted", "Risk sinyali bulunmadı."));
+    item.append(info, createTextElement("span", "signal-pts", "0"));
+    sigEl.append(item);
   } else {
-    sigEl.innerHTML = report.signals.map(s => `
-      <div class="signal-item">
-        <div>
-          <strong>${s.label}</strong>
-          <div class="muted">${s.detail}</div>
-          <div class="signal-bar"><i style="width:${Math.min(100, s.points * 3)}%"></i></div>
-        </div>
-        <span class="signal-pts ${s.points >= 25 ? "high" : ""}">+${s.points}</span>
-      </div>
-    `).join("");
+    for (const signal of signals) {
+      const item = createTextElement("div", "signal-item");
+      const info = document.createElement("div");
+
+      info.append(createTextElement("strong", "", signal.label));
+      info.append(createTextElement("div", "muted", signal.detail));
+
+      const points = Number(signal.points) || 0;
+      const bar = createTextElement("div", "signal-bar");
+      const fill = document.createElement("i");
+      fill.style.width = `${Math.max(0, Math.min(100, points * 3))}%`;
+      bar.append(fill);
+      info.append(bar);
+
+      item.append(info, createTextElement(
+        "span",
+        `signal-pts ${points >= 25 ? "high" : ""}`,
+        `+${points}`
+      ));
+      sigEl.append(item);
+    }
   }
 
   const hopsSec = document.getElementById("hopsSection");
-  if (report.hops && report.hops.length) {
+  const hopsList = document.getElementById("hopsList");
+  hopsList.replaceChildren();
+
+  if (hops.length) {
     hopsSec.classList.remove("hidden");
-    document.getElementById("hopsList").innerHTML = report.hops.map(h => `
-      <div class="hop-step"><span class="badge low">#${h.step}</span><span>${h.url}</span><span class="muted">${h.status_code || ""}</span></div>
-    `).join("");
+
+    for (const hop of hops) {
+      const item = createTextElement("div", "hop-step");
+      item.append(createTextElement("span", "badge low", `#${hop.step}`));
+      item.append(createTextElement("span", "", hop.url));
+      item.append(createTextElement("span", "muted", hop.status_code ?? ""));
+      hopsList.append(item);
+    }
   } else {
     hopsSec.classList.add("hidden");
   }
 
-  saveHistory(report.input_url, report.risk_score, report.risk_level);
+  saveHistory(report.input_url, score, level);
 }
 
 async function analyzeUrl(rawUrl) {
@@ -315,18 +427,33 @@ document.getElementById("bulkAnalyzeBtn").addEventListener("click", () => {
   const lines = document.getElementById("bulkInput").value
     .split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 25);
   if (!lines.length) return;
-  const rows = lines.map(url => {
-    const r = heuristicScan(url);
-    const top = r.signals && r.signals[0] ? r.signals[0].label : "Temiz";
-    saveHistory(r.input_url, r.risk_score, r.risk_level);
-    return `<tr>
-      <td class="mono">${url}</td>
-      <td><strong>${r.risk_score}</strong></td>
-      <td><span class="badge ${r.risk_level}">${r.risk_level}</span></td>
-      <td>${top}</td>
-    </tr>`;
-  });
-  document.getElementById("bulkTableBody").innerHTML = rows.join("");
+
+  const tbody = document.getElementById("bulkTableBody");
+  tbody.replaceChildren();
+
+  for (const url of lines) {
+    const report = heuristicScan(url);
+    const level = ["low", "medium", "high"].includes(report.risk_level)
+      ? report.risk_level
+      : "low";
+    const top = Array.isArray(report.signals) && report.signals.length
+      ? report.signals[0].label
+      : "Temiz";
+
+    saveHistory(report.input_url, report.risk_score, level);
+
+    const row = document.createElement("tr");
+    const urlCell = createTextElement("td", "mono", url);
+    const scoreCell = document.createElement("td");
+    scoreCell.append(createTextElement("strong", "", report.risk_score));
+    const levelCell = document.createElement("td");
+    levelCell.append(createTextElement("span", `badge ${level}`, level));
+    const signalCell = createTextElement("td", "", top);
+
+    row.append(urlCell, scoreCell, levelCell, signalCell);
+    tbody.append(row);
+  }
+
   document.getElementById("bulkTableWrap").classList.remove("hidden");
 });
 
