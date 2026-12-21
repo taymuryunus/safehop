@@ -87,5 +87,180 @@ class RiskEngineTests(unittest.TestCase):
         self.assertNotIn("SSRF_BLOCKED", {s.code for s in signals})
         self.assertNotIn("RESOLUTION_ERROR", {s.code for s in signals})
 
+    def test_brand_impersonation_in_domain_is_detected(self) -> None:
+        url = "https://paypal.com.security-check.example.org/login"
+        score, level, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertIn("BRAND_IMPERSONATION", {s.code for s in signals})
+
+    def test_brand_name_in_subdomain_is_detected(self) -> None:
+        url = "https://paypal.secure.example.org/login"
+        score, level, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertIn("BRAND_IMPERSONATION", {s.code for s in signals})
+
+    def test_official_brand_domain_is_not_impersonation(self) -> None:
+        url = "https://paypal.com/login"
+        score, level, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_IMPERSONATION", {s.code for s in signals})
+
+
+    def test_brand_in_registered_domain_is_detected(self) -> None:
+        url = "https://paypal-login.com/signin"
+        score, level, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertIn("BRAND_IMPERSONATION", {s.code for s in signals})
+
+    def test_brand_in_path_does_not_trigger_impersonation(self) -> None:
+        url = "https://example.org/login/paypal"
+        score, level, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_IMPERSONATION", {s.code for s in signals})
+
+
+
+    def test_brand_name_inside_unrelated_word_does_not_trigger(self) -> None:
+        hops = [HopRecord(step=1, url="https://notpaypal.com/login", status_code=200)]
+        _, _, signals = evaluate_risk(
+            input_url="https://notpaypal.com/login",
+            final_url="https://notpaypal.com/login",
+            hops=hops,
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_IMPERSONATION", {signal.code for signal in signals})
+
+
+    def test_lookalike_brand_domain_is_detected(self) -> None:
+        url = "https://paypa1.com/login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertIn("BRAND_LOOKALIKE", {s.code for s in signals})
+
+    def test_brand_name_in_path_does_not_trigger_lookalike(self) -> None:
+        url = "https://example.org/login/paypa1"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_LOOKALIKE", {s.code for s in signals})
+
+
+    def test_official_brand_subdomain_is_not_impersonation(self) -> None:
+        url = "https://secure.paypal.com/login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        codes = {s.code for s in signals}
+        self.assertNotIn("BRAND_IMPERSONATION", codes)
+        self.assertNotIn("BRAND_LOOKALIKE", codes)
+
+    def test_official_domain_followed_by_evil_domain_is_detected(self) -> None:
+        url = "https://paypal.com.evil.org/login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        codes = {s.code for s in signals}
+        self.assertIn("BRAND_IMPERSONATION", codes)
+
+
+    def test_brand_impersonation_does_not_double_count_lookalike(self) -> None:
+        url = "https://paypal-login.com/signin"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        codes = {s.code for s in signals}
+        self.assertIn("BRAND_IMPERSONATION", codes)
+        self.assertNotIn("BRAND_LOOKALIKE", codes)
+
+
+    def test_hostname_case_does_not_trigger_brand_impersonation(self) -> None:
+        url = "https://PAYPAL.COM/login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        codes = {s.code for s in signals}
+        self.assertNotIn("BRAND_IMPERSONATION", codes)
+        self.assertNotIn("BRAND_LOOKALIKE", codes)
+
+    def test_trailing_dot_does_not_trigger_brand_impersonation(self) -> None:
+        url = "https://paypal.com./login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        codes = {s.code for s in signals}
+        self.assertNotIn("BRAND_IMPERSONATION", codes)
+        self.assertNotIn("BRAND_LOOKALIKE", codes)
+
+
+    def test_trailing_dot_does_not_create_domain_shift(self) -> None:
+        input_url = "https://paypal.com/login"
+        final_url = "https://paypal.com./login"
+        _, _, signals = evaluate_risk(
+            input_url=input_url,
+            final_url=final_url,
+            hops=[
+                HopRecord(step=1, url=input_url, status_code=301),
+                HopRecord(step=2, url=final_url, status_code=200),
+            ],
+            blocked_reason=None,
+        )
+        self.assertNotIn("DOMAIN_SHIFT", {s.code for s in signals})
+
+    def test_hostname_case_does_not_create_domain_shift(self) -> None:
+        input_url = "https://paypal.com/login"
+        final_url = "https://PAYPAL.COM/login"
+        _, _, signals = evaluate_risk(
+            input_url=input_url,
+            final_url=final_url,
+            hops=[
+                HopRecord(step=1, url=input_url, status_code=301),
+                HopRecord(step=2, url=final_url, status_code=200),
+            ],
+            blocked_reason=None,
+        )
+        self.assertNotIn("DOMAIN_SHIFT", {s.code for s in signals})
+
 if __name__ == "__main__":
     unittest.main()

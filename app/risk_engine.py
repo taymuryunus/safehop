@@ -18,6 +18,105 @@ SHORTENER_DOMAINS = {
 
 SUSPICIOUS_TLDS = {".tk", ".ml", ".ga", ".cf", ".gq", ".zip", ".mov", ".top", ".xyz"}
 
+BRAND_DOMAINS = {
+    "paypal": ("paypal.com",),
+    "google": ("google.com",),
+    "microsoft": ("microsoft.com",),
+    "apple": ("apple.com",),
+    "amazon": ("amazon.com",),
+    "facebook": ("facebook.com",),
+    "instagram": ("instagram.com",),
+    "netflix": ("netflix.com",),
+}
+
+
+def _detect_brand_impersonation(host: str) -> str | None:
+    normalized_host = host.lower().strip(".")
+    labels = normalized_host.replace("-", ".").split(".")
+
+    for brand, official_domains in BRAND_DOMAINS.items():
+        if brand not in labels:
+            continue
+
+        if any(
+            normalized_host == domain or normalized_host.endswith("." + domain)
+            for domain in official_domains
+        ):
+            continue
+
+        return brand
+
+    return None
+
+
+
+def _normalize_lookalike(value: str) -> str:
+    return value.translate(str.maketrans({
+        "0": "o",
+        "1": "l",
+        "3": "e",
+        "5": "s",
+    }))
+
+
+def _edit_distance_at_most_one(first: str, second: str) -> bool:
+    if abs(len(first) - len(second)) > 1:
+        return False
+
+    i = j = differences = 0
+
+    while i < len(first) and j < len(second):
+        if first[i] == second[j]:
+            i += 1
+            j += 1
+            continue
+
+        differences += 1
+        if differences > 1:
+            return False
+
+        if len(first) > len(second):
+            i += 1
+        elif len(second) > len(first):
+            j += 1
+        else:
+            i += 1
+            j += 1
+
+    if i < len(first) or j < len(second):
+        differences += 1
+
+    return differences <= 1
+
+
+def _detect_brand_lookalike(host: str) -> str | None:
+    normalized_host = host.lower().strip(".")
+
+    for brand, official_domains in BRAND_DOMAINS.items():
+        if any(
+            normalized_host == domain or normalized_host.endswith("." + domain)
+            for domain in official_domains
+        ):
+            continue
+
+        labels = [
+            part
+            for label in normalized_host.split(".")
+            for part in label.split("-")
+            if part
+        ]
+
+        for label in labels:
+            normalized_label = _normalize_lookalike(label)
+
+            if normalized_label == brand:
+                return brand
+
+            if _edit_distance_at_most_one(normalized_label, brand):
+                return brand
+
+    return None
+
 
 def _is_ip_host(host: str) -> bool:
     try:
@@ -39,8 +138,8 @@ def evaluate_risk(
     target_url = final_url or input_url
     parsed_target = urlparse(target_url)
 
-    input_host = (parsed_input.hostname or "").lower()
-    target_host = (parsed_target.hostname or "").lower()
+    input_host = (parsed_input.hostname or "").lower().rstrip(".")
+    target_host = (parsed_target.hostname or "").lower().rstrip(".")
 
     # 1. Protokol kontrolü
     if parsed_target.scheme != "https":
@@ -125,6 +224,34 @@ def evaluate_risk(
                 label="Punycode alan adı",
                 points=22,
                 detail="Uluslararası karakter/homograph saldırısı ihtimali (xn--).",
+            )
+        )
+
+    # 7. Marka taklidi şüphesi
+    impersonated_brand = _detect_brand_impersonation(target_host)
+    if impersonated_brand:
+        signals.append(
+            RiskSignal(
+                code="BRAND_IMPERSONATION",
+                label="Marka taklidi şüphesi",
+                points=25,
+                detail=f"Hedef alan adı, {impersonated_brand} markasını resmi alan adı dışında kullanıyor.",
+            )
+        )
+
+    # 8. Marka alan adına yazım benzerliği
+    # Marka taklidi zaten tespit edildiyse aynı davranışı tekrar puanlama.
+    lookalike_brand = None
+    if not impersonated_brand:
+        lookalike_brand = _detect_brand_lookalike(target_host)
+
+    if lookalike_brand:
+        signals.append(
+            RiskSignal(
+                code="BRAND_LOOKALIKE",
+                label="Marka benzeri alan adı",
+                points=25,
+                detail=f"Hedef alan adı, {lookalike_brand} markasının yazımına benziyor.",
             )
         )
 
