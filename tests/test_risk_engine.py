@@ -118,6 +118,26 @@ class RiskEngineTests(unittest.TestCase):
         self.assertNotIn("BRAND_IMPERSONATION", {s.code for s in signals})
 
 
+    def test_binance_impersonation_in_domain_is_detected(self) -> None:
+        url = "https://binance-login.com/signin"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertIn("BRAND_IMPERSONATION", {s.code for s in signals})
+
+    def test_official_binance_domain_is_not_impersonation(self) -> None:
+        url = "https://binance.com"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_IMPERSONATION", {s.code for s in signals})
+
     def test_brand_in_registered_domain_is_detected(self) -> None:
         url = "https://paypal-login.com/signin"
         score, level, signals = evaluate_risk(

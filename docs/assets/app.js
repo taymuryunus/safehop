@@ -1,6 +1,19 @@
 const SHORTENERS = new Set(["bit.ly","tinyurl.com","t.co","goo.gl","ow.ly","is.gd","buff.ly","cutt.ly","rb.gy","rebrand.ly"]);
 const RISKY_TLDS = [".tk",".ml",".ga",".cf",".gq",".zip",".mov",".top",".xyz",".click",".support"];
-const BRAND_KEYWORDS = ["edevlet","e-devlet","ziraat","garanti","akbank","yapikredi","isbank","paypal","apple","google","microsoft","binance"];
+const BRAND_DOMAINS = {
+  "edevlet": ["turkiye.gov.tr"],
+  "e-devlet": ["turkiye.gov.tr"],
+  "ziraat": ["ziraatbank.com.tr"],
+  "garanti": ["garantibbva.com.tr"],
+  "akbank": ["akbank.com"],
+  "yapikredi": ["yapikredi.com.tr"],
+  "isbank": ["isbank.com.tr"],
+  "paypal": ["paypal.com"],
+  "apple": ["apple.com"],
+  "google": ["google.com"],
+  "microsoft": ["microsoft.com"],
+  "binance": ["binance.com"]
+};
 const HISTORY_KEY = "safehop_history_v3";
 const API_KEY = "safehop_api_base";
 
@@ -118,6 +131,25 @@ function renderAnatomy(rawUrl) {
   }
 }
 
+function detectBrandImpersonation(host) {
+  const normalizedHost = host.toLowerCase().replace(/^\.+|\.+$/g, "");
+  const labels = normalizedHost.split(".");
+
+  for (const [brand, officialDomains] of Object.entries(BRAND_DOMAINS)) {
+    if (!labels.some(label => label === brand || label.startsWith(brand + "-"))) {
+      continue;
+    }
+
+    const isOfficial = officialDomains.some(domain =>
+      normalizedHost === domain || normalizedHost.endsWith("." + domain)
+    );
+
+    if (!isOfficial) return brand;
+  }
+
+  return null;
+}
+
 function heuristicScan(rawUrl) {
   const signals = [];
   let score = 0;
@@ -139,8 +171,9 @@ function heuristicScan(rawUrl) {
   if (RISKY_TLDS.some(t => host.endsWith(t))) add("RISKY_TLD", "Riskli TLD", 18, "Yüksek riskli üst alan adı.");
   if (host.includes("xn--")) add("PUNYCODE", "Punycode Alan Adı", 22, "Homograf saldırısı ihtimali.");
   if (rawUrl.includes("@")) add("AT_SYMBOL", "@ İşareti", 30, "Kullanıcı bilgisi maskelemesi.");
-  if (BRAND_KEYWORDS.some(b => host.includes(b)) && !host.endsWith("turkiye.gov.tr")) {
-    add("BRAND_SPOOF", "Marka Taklidi", 20, "Bilinen marka adı şüpheli hostta geçiyor.");
+  const impersonatedBrand = detectBrandImpersonation(host);
+  if (impersonatedBrand) {
+    add("BRAND_SPOOF", "Marka Taklidi", 20, `Şüpheli alan adında ${impersonatedBrand} markası kullanılıyor.`);
   }
 
   score = Math.min(score, 100);

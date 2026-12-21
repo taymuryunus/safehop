@@ -34,6 +34,7 @@ BRAND_DOMAINS = {
     "facebook": ("facebook.com",),
     "instagram": ("instagram.com",),
     "netflix": ("netflix.com",),
+    "binance": ("binance.com",),
 }
 
 
