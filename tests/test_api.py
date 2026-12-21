@@ -96,6 +96,26 @@ class APITests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response.status_code, 413)
 
+    async def test_scan_qr_classifies_extracted_url_when_redirect_fails(self):
+        with patch(
+            "app.main.extract_url_from_qr_bytes",
+            return_value="https://paypal.com/login",
+        ), patch(
+            "app.main.resolve_redirect_chain",
+            new_callable=AsyncMock,
+            return_value=(None, [], "DNS_RESOLUTION_FAILED"),
+        ):
+            response = await self.client.post(
+                "/scan/qr",
+                files={"file": ("qr.png", b"fake-image", "image/png")},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIsNone(data["final_url"])
+        self.assertEqual(data["input_url"], "https://paypal.com/login")
+        self.assertEqual(data["url_category"], "finance")
+
     async def test_scan_qr_returns_error_for_invalid_qr(self):
         from app.qr_reader import QRDecodeError
 

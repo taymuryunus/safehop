@@ -86,7 +86,7 @@ async def scan_qr(request: Request) -> JSONResponse:
         risk_level=risk_level,
         signals=signals,
         blocked_reason=blocked_reason,
-        url_category=classify_url(final_url or input_url),
+        url_category=classify_url(final_url or extracted_url),
     )
     return JSONResponse(response.to_dict())
 
