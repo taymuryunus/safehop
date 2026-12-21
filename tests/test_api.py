@@ -52,6 +52,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["redirect_count"], 0)
         self.assertEqual(data["risk_score"], 0)
         self.assertEqual(data["risk_level"], "low")
+        self.assertEqual(data["url_category"], "unknown")
 
     async def test_scan_url_rejects_missing_url(self):
         response = await self.client.post(

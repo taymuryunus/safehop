@@ -34,6 +34,7 @@ class ScanResponse:
     risk_level: RiskLevel = RiskLevel.LOW
     signals: list[RiskSignal] = field(default_factory=list)
     blocked_reason: str | None = None
+    url_category: str = "unknown"
 
     def to_dict(self) -> dict:
         data = asdict(self)
