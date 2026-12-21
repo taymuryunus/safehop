@@ -32,10 +32,10 @@ BRAND_DOMAINS = {
 
 def _detect_brand_impersonation(host: str) -> str | None:
     normalized_host = host.lower().strip(".")
-    labels = normalized_host.replace("-", ".").split(".")
+    labels = normalized_host.split(".")
 
     for brand, official_domains in BRAND_DOMAINS.items():
-        if brand not in labels:
+        if not any(label == brand or label.startswith(brand + "-") for label in labels):
             continue
 
         if any(
@@ -107,6 +107,9 @@ def _detect_brand_lookalike(host: str) -> str | None:
         ]
 
         for label in labels:
+            if label == brand:
+                continue
+
             normalized_label = _normalize_lookalike(label)
 
             if normalized_label == brand:

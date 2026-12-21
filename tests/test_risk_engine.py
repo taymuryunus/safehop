@@ -151,6 +151,26 @@ class RiskEngineTests(unittest.TestCase):
         self.assertNotIn("BRAND_IMPERSONATION", {signal.code for signal in signals})
 
 
+    def test_hyphenated_unrelated_word_does_not_trigger_impersonation(self) -> None:
+        url = "https://not-paypal.com/login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_IMPERSONATION", {signal.code for signal in signals})
+
+    def test_brand_in_middle_of_hyphenated_domain_does_not_trigger(self) -> None:
+        url = "https://secure-paypal-login.com/login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_IMPERSONATION", {signal.code for signal in signals})
+
     def test_lookalike_brand_domain_is_detected(self) -> None:
         url = "https://paypa1.com/login"
         _, _, signals = evaluate_risk(
@@ -171,6 +191,16 @@ class RiskEngineTests(unittest.TestCase):
         )
         self.assertNotIn("BRAND_LOOKALIKE", {s.code for s in signals})
 
+
+    def test_exact_brand_inside_hyphenated_domain_is_not_lookalike(self) -> None:
+        url = "https://secure-paypal-login.com/login"
+        _, _, signals = evaluate_risk(
+            input_url=url,
+            final_url=url,
+            hops=[HopRecord(step=1, url=url, status_code=200)],
+            blocked_reason=None,
+        )
+        self.assertNotIn("BRAND_LOOKALIKE", {signal.code for signal in signals})
 
     def test_official_brand_subdomain_is_not_impersonation(self) -> None:
         url = "https://secure.paypal.com/login"
