@@ -1,6 +1,13 @@
 import ipaddress
 from urllib.parse import urlparse
 
+import tldextract
+
+_DOMAIN_EXTRACTOR = tldextract.TLDExtract(
+    suffix_list_urls=(),
+    include_psl_private_domains=True,
+)
+
 from app.schemas import HopRecord, RiskLevel, RiskSignal
 
 SHORTENER_DOMAINS = {
@@ -29,6 +36,24 @@ BRAND_DOMAINS = {
     "netflix": ("netflix.com",),
 }
 
+
+
+def _get_registered_domain(host: str) -> str:
+    normalized_host = host.lower().strip(".")
+    if not normalized_host:
+        return ""
+
+    try:
+        ipaddress.ip_address(normalized_host.strip("[]"))
+        return normalized_host
+    except ValueError:
+        pass
+
+    extracted = _DOMAIN_EXTRACTOR(normalized_host)
+    if not extracted.domain or not extracted.suffix:
+        return normalized_host
+
+    return f"{extracted.domain}.{extracted.suffix}"
 
 def _detect_brand_impersonation(host: str) -> str | None:
     normalized_host = host.lower().strip(".")
@@ -198,8 +223,15 @@ def evaluate_risk(
             )
         )
 
-    # 5. Alan adı değişimi (domain hop)
-    if input_host and target_host and input_host != target_host:
+    # 5. Kayıtlı alan adı değişimi (registrable domain hop)
+    input_registered_domain = _get_registered_domain(input_host)
+    target_registered_domain = _get_registered_domain(target_host)
+
+    if (
+        input_registered_domain
+        and target_registered_domain
+        and input_registered_domain != target_registered_domain
+    ):
         signals.append(
             RiskSignal(
                 code="DOMAIN_SHIFT",

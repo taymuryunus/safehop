@@ -292,5 +292,34 @@ class RiskEngineTests(unittest.TestCase):
         )
         self.assertNotIn("DOMAIN_SHIFT", {s.code for s in signals})
 
+
+    def test_subdomain_change_does_not_create_domain_shift(self) -> None:
+        input_url = "https://login.example.com"
+        final_url = "https://www.example.com"
+        _, _, signals = evaluate_risk(
+            input_url=input_url,
+            final_url=final_url,
+            hops=[
+                HopRecord(step=1, url=input_url, status_code=301),
+                HopRecord(step=2, url=final_url, status_code=200),
+            ],
+            blocked_reason=None,
+        )
+        self.assertNotIn("DOMAIN_SHIFT", {s.code for s in signals})
+
+    def test_different_registered_domains_with_co_uk_create_domain_shift(self) -> None:
+        input_url = "https://example.co.uk"
+        final_url = "https://evil.co.uk"
+        _, _, signals = evaluate_risk(
+            input_url=input_url,
+            final_url=final_url,
+            hops=[
+                HopRecord(step=1, url=input_url, status_code=301),
+                HopRecord(step=2, url=final_url, status_code=200),
+            ],
+            blocked_reason=None,
+        )
+        self.assertIn("DOMAIN_SHIFT", {s.code for s in signals})
+
 if __name__ == "__main__":
     unittest.main()

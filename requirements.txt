@@ -6,3 +6,5 @@ pydantic==2.10.3
 pydantic-settings==2.6.1
 python-multipart==0.0.19
 pillow==11.0.0
+
+tldextract==5.4.0
